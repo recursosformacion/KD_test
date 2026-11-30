@@ -121,7 +121,7 @@ def manage_channel(channel):
 def manage_channels():
     try:
         repo = repository()
-        transitions = repo.apply_lifecycle()
+        transitions = repo.apply_lifecycle(exclude_identifiers=failed_channels)
         if transitions:
             log("Cambios de estado por inactividad: {}".format(transitions))
         channels = repo.list_channels()

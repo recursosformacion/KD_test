@@ -156,7 +156,7 @@ class ChannelRepository:
             """, (key, max(1, min(int(limit), 500)))).fetchall()
             return [self._row(row) for row in rows]
 
-    def apply_lifecycle(self, now=None, suspect_after_days=14, archive_after_days=30):
+    def apply_lifecycle(self, now=None, suspect_after_days=14, archive_after_days=30, exclude_identifiers=None):
         """Mark inactive channels suspect/archive; retain rows for recovery."""
         if suspect_after_days < 1 or archive_after_days <= suspect_after_days:
             raise ValueError("Los umbrales deben cumplir 1 <= sospechoso < archivado.")
@@ -167,9 +167,12 @@ class ChannelRepository:
             current = current.replace(tzinfo=timezone.utc)
         current = current.astimezone(timezone.utc)
         changed = []
+        excluded = {normalize_channel(value) for value in (exclude_identifiers or [])}
         with self._connect() as db:
             rows = db.execute("SELECT * FROM channels WHERE status IN ('active', 'suspect')").fetchall()
             for row in rows:
+                if row["identifier"] in excluded:
+                    continue
                 reference = row["last_valid_link_at"] or row["created_at"]
                 activity = datetime.fromisoformat(reference.replace("Z", "+00:00"))
                 age = current - activity

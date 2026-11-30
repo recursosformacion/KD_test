@@ -18,6 +18,7 @@ class TelegramSource:
         self.config = config
         self.gui = gui
         self.client = None
+        self.failures = []
 
     def _ensure_dependency(self):
         try:
@@ -91,6 +92,7 @@ class TelegramSource:
             hours=self.config["lookback_hours"]
         )
         found = []
+        self.failures = []
         for channel in self.config["channels"]:
             try:
                 entity = self.client.get_entity(channel)
@@ -109,6 +111,7 @@ class TelegramSource:
                         "date": message_date.isoformat(),
                     })
             except Exception as exc:
+                self.failures.append({"channel": str(channel), "error": str(exc)})
                 log("No se pudo leer {}: {}".format(channel, exc))
         return found
 

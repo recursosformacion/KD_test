@@ -50,6 +50,17 @@ class ChannelRepositoryTests(unittest.TestCase):
         self.assertEqual(archived[0]["to"], "archived")
         self.assertEqual(len(self.repo.list_channels("archived")), 1)
 
+    def test_lifecycle_does_not_age_channels_with_read_errors(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        self.repo.add_channel("canal")
+        with self.repo._connect() as db:
+            db.execute("UPDATE channels SET created_at = ? WHERE identifier = ?", (created.isoformat(), "canal"))
+        changes = self.repo.apply_lifecycle(
+            created + timedelta(days=35), exclude_identifiers=["@CANAL"]
+        )
+        self.assertEqual(changes, [])
+        self.assertEqual(self.repo.list_channels("active")[0]["identifier"], "canal")
+
     def test_explicit_status_change_and_removal(self):
         channel = self.repo.add_candidate("pendiente")
         self.repo.set_status("pendiente", "active")
