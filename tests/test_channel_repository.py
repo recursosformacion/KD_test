@@ -50,6 +50,15 @@ class ChannelRepositoryTests(unittest.TestCase):
         self.assertEqual(archived[0]["to"], "archived")
         self.assertEqual(len(self.repo.list_channels("archived")), 1)
 
+    def test_explicit_status_change_and_removal(self):
+        channel = self.repo.add_candidate("pendiente")
+        self.repo.set_status("pendiente", "active")
+        self.assertEqual(self.repo.list_channels("active")[0]["identifier"], "pendiente")
+        self.repo.set_status("pendiente", "archived")
+        self.assertEqual(len(self.repo.list_channels("archived")), 1)
+        self.assertTrue(self.repo.remove_channel("pendiente"))
+        self.assertEqual(self.repo.list_channels(), [])
+
     def test_valid_link_reactivates_suspect_channel(self):
         created = datetime(2026, 1, 1, tzinfo=timezone.utc)
         self.repo.add_channel("canal")

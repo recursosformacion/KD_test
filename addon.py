@@ -35,7 +35,7 @@ def main_menu():
     xbmcplugin.endOfDirectory(HANDLE)
 
 
-def scan():
+def scan(channels_override=None):
     config = load_config(ADDON)
     if not config["api_id"] or not config["api_hash"] or not config["phone"]:
         notify("Configura api_id, api_hash y teléfono en Ajustes.", icon=xbmcgui.NOTIFICATION_WARNING)

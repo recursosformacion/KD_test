@@ -185,6 +185,23 @@ class ChannelRepository:
                     changed.append({"identifier": row["identifier"], "from": row["status"], "to": status})
         return changed
 
+
+    def set_status(self, identifier, status):
+        """Change a channel state explicitly from the Kodi management screen."""
+        if status not in STATUSES:
+            raise ValueError("Estado de canal desconocido: {}".format(status))
+        key, now = normalize_channel(identifier), _iso()
+        with self._connect() as db:
+            cursor = db.execute(
+                "UPDATE channels SET status = ?, archived_at = ?, updated_at = ? WHERE identifier = ?",
+                (status, now if status == "archived" else None, now, key),
+            )
+            if not cursor.rowcount:
+                raise KeyError("Canal no registrado: {}".format(key))
+            return self._row(db.execute(
+                "SELECT * FROM channels WHERE identifier = ?", (key,)
+            ).fetchone())
+
     def remove_channel(self, identifier):
         """Explicit removal requested by the user; never called by lifecycle."""
         key = normalize_channel(identifier)
