@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.1.0" provider-name="recursosformacion">
+  <requires>
+    <import addon="xbmc.python" version="3.0.1"/>
+  </requires>
+  <extension point="xbmc.python.pluginsource" library="addon.py">
+    <provides>video</provides>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="es_ES">Recopila y verifica enlaces de vídeo de fuentes Telegram autorizadas.</summary>
+    <description lang="es_ES">Consulta canales configurados, comprueba enlaces HTTP/HLS y genera una lista M3U local para IPTV Simple Client.</description>
+    <platform>all</platform>
+    <license>MIT</license>
+    <source>https://github.com/recursosformacion/KD_test</source>
+    <news>Primera versión de desarrollo.</news>
+  </extension>
+</addon>

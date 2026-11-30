@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<settings version="1">
+  <section id="plugin.video.matchfinder">
+    <category id="telegram" label="Telegram">
+      <group id="telegram_auth">
+        <setting id="api_id" type="number" label="API ID"/>
+        <setting id="api_hash" type="string" label="API hash" option="hidden"/>
+        <setting id="phone" type="string" label="Teléfono de Telegram (formato internacional)"/>
+        <setting id="channels" type="string" label="Canales o chats (separados por comas)"/>
+      </group>
+    </category>
+    <category id="output" label="Salida">
+      <group id="output_group">
+        <setting id="m3u_path" type="file" label="Ruta del archivo M3U" source="files" default=""/>
+        <setting id="timeout" type="integer" label="Tiempo máximo por enlace (segundos)" default="10" />
+      </group>
+    </category>
+  </section>
+</settings>

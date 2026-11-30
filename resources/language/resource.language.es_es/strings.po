@@ -1,0 +1,37 @@
+msgid ""
+msgstr ""
+"Language: Spanish\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "#30000"
+msgid "Telegram"
+msgstr "Telegram"
+
+msgctxt "#30001"
+msgid "API ID"
+msgstr "API ID"
+
+msgctxt "#30002"
+msgid "API hash"
+msgstr "API hash"
+
+msgctxt "#30003"
+msgid "Telegram phone number"
+msgstr "Teléfono de Telegram"
+
+msgctxt "#30004"
+msgid "Channels or chats"
+msgstr "Canales o chats"
+
+msgctxt "#30010"
+msgid "Output"
+msgstr "Salida"
+
+msgctxt "#30011"
+msgid "M3U file path"
+msgstr "Ruta del archivo M3U"
+
+msgctxt "#30012"
+msgid "Link timeout"
+msgstr "Tiempo máximo por enlace"
