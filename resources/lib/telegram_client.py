@@ -5,6 +5,14 @@ Telethon must be installed in the Python environment used by Kodi. The first
 login is interactive and stores a local session in the add-on profile.
 """
 from datetime import datetime, timedelta, timezone
+import os
+import sys
+
+# The release ZIP vendors Telethon and its pure-Python dependencies here.
+# This keeps Kodi independent from the machine-wide Python installation.
+_VENDOR_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor")
+if os.path.isdir(_VENDOR_DIR) and _VENDOR_DIR not in sys.path:
+    sys.path.insert(0, _VENDOR_DIR)
 
 from resources.lib.utils import log
 
