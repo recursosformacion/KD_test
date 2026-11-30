@@ -55,7 +55,8 @@ def main_menu():
 
 
 def _prompt_channel(title):
-    value = xbmcgui.Dialog().input(title, type=xbmcgui.INPUT_ALPHANUM)
+    # INPUT accepts Telegram identifiers containing @, underscores and hyphens.
+    value = xbmcgui.Dialog().input(title, type=xbmcgui.INPUT)
     return (value or "").strip()
 
 
@@ -121,9 +122,6 @@ def manage_channel(channel):
 def manage_channels():
     try:
         repo = repository()
-        transitions = repo.apply_lifecycle(exclude_identifiers=failed_channels)
-        if transitions:
-            log("Cambios de estado por inactividad: {}".format(transitions))
         channels = repo.list_channels()
         selected = xbmcgui.Dialog().select(
             "Gestionar canales — {} registrados".format(len(channels)),
@@ -166,13 +164,11 @@ def scan(channels_override=None):
         return
 
     repo = ChannelRepository(config["channel_db_path"])
-    transitions = repo.apply_lifecycle()
-    if transitions:
-        log("Cambios de estado por inactividad: {}".format(transitions))
     channels = (
         list(channels_override)
         if channels_override
         else [item["identifier"] for item in repo.list_channels("active")]
+        + [item["identifier"] for item in repo.list_channels("suspect")]
     )
     if not channels:
         notify("No hay canales activos. Entra en Gestionar canales para añadirlos.",
@@ -188,6 +184,12 @@ def scan(channels_override=None):
         messages = client.read_recent_messages()
         if progress.iscanceled():
             return
+
+        failures = list(client.failures)
+        failed_channels = {item["channel"] for item in failures}
+        for failure in failures:
+            log("No se pudo leer el canal {}: {}".format(
+                failure["channel"], failure["error"]), xbmc.LOGWARNING)
 
         urls = extract_links(messages)
         totals = {channel: 0 for channel in channels}
@@ -222,13 +224,24 @@ def scan(channels_override=None):
                     "source": source,
                 })
 
+        # A failed Telegram read is not evidence that the channel is inactive.
         for channel in channels:
-            repo.record_evaluation(channel, totals[channel], valid[channel])
+            if channel not in failed_channels:
+                repo.record_evaluation(channel, totals[channel], valid[channel])
+
+        transitions = repo.apply_lifecycle(exclude_identifiers=failed_channels)
+        if transitions:
+            log("Cambios de estado por inactividad: {}".format(transitions))
 
         if accepted:
             write_m3u(config["m3u_path"], accepted)
-            notify("{} enlaces accesibles guardados.".format(len(accepted)))
+            notify("{} enlaces accesibles guardados.{}"
+                   .format(len(accepted),
+                           " {} canales no se pudieron leer.".format(len(failures)) if failures else ""))
             log("M3U creada en {}".format(config["m3u_path"]))
+        elif failures:
+            notify("No se pudo leer {} canal(es); no se han marcado como inactivos."
+                   .format(len(failures)), icon=xbmcgui.NOTIFICATION_WARNING)
         else:
             notify("No se ha encontrado ningún enlace HTTP/HLS accesible.")
     except TelegramError as exc:
