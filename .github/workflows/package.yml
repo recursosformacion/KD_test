@@ -1,0 +1,86 @@
+name: Build Kodi ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "addon.xml"
+      - "addon.py"
+      - "resources/**"
+      - "docs/INSTALL.md"
+      - ".github/workflows/package.yml"
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Prepare Kodi add-on directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p package/plugin.video.matchfinder
+          rsync -a \
+            --exclude ".git/" \
+            --exclude "tests/" \
+            --exclude ".github/" \
+            --exclude "package/" \
+            ./ package/plugin.video.matchfinder/
+
+      - name: Vendor Telethon and pure-Python dependencies
+        run: |
+          python -m pip install --disable-pip-version-check --no-compile \
+            --target package/plugin.video.matchfinder/resources/lib/vendor \
+            "Telethon==1.42.0"
+
+      - name: Validate add-on manifest and package layout
+        run: |
+          python - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          root = pathlib.Path("package/plugin.video.matchfinder")
+          manifest = ET.parse(root / "addon.xml").getroot()
+          assert manifest.attrib["id"] == "plugin.video.matchfinder"
+          assert manifest.attrib["version"] == "0.3.0"
+          assert (root / "addon.py").is_file()
+          assert (root / "resources/lib/vendor/telethon").is_dir()
+          for dependency in ("pyaes", "rsa", "pyasn1"):
+              assert any((root / "resources/lib/vendor").glob(dependency + "*")), dependency
+          print("Kodi add-on layout and bundled Python dependencies validated")
+          PY
+
+      - name: Create and inspect Kodi ZIP
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          source = Path("package")
+          output = Path("dist/plugin.video.matchfinder-0.3.0.zip")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          with ZipFile(output, "w", ZIP_DEFLATED) as archive:
+              for path in sorted(source.rglob("*")):
+                  if path.is_file():
+                      archive.write(path, path.relative_to(source).as_posix())
+          with ZipFile(output) as archive:
+              names = set(archive.namelist())
+              assert "plugin.video.matchfinder/addon.xml" in names
+              assert "plugin.video.matchfinder/addon.py" in names
+              assert "plugin.video.matchfinder/resources/lib/vendor/telethon/__init__.py" in names
+              assert not any(name.startswith("KD_test-") for name in names)
+          print(f"Created and verified {output} ({output.stat().st_size} bytes)")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matchfinder-kodi-zip
+          path: dist/plugin.video.matchfinder-0.3.0.zip
+          if-no-files-found: error
+          retention-days: 30
