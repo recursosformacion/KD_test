@@ -1,18 +1,66 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <settings version="1">
   <section id="plugin.video.matchfinder">
     <category id="telegram" label="30000">
       <group id="telegram_auth">
-        <setting id="api_id" type="number" label="30001"/>
-        <setting id="api_hash" type="string" label="30002" option="hidden"/>
-        <setting id="phone" type="string" label="30003"/>
-        <setting id="channels" type="string" label="30004"/>
+        <setting id="api_id" type="integer" label="30001" help="">
+          <level>0</level>
+          <default>0</default>
+          <constraints>
+            <minimum>0</minimum>
+          </constraints>
+          <control type="edit" format="integer">
+            <heading>30001</heading>
+          </control>
+        </setting>
+        <setting id="api_hash" type="string" label="30002" help="">
+          <level>0</level>
+          <default/>
+          <constraints>
+            <allowempty>true</allowempty>
+          </constraints>
+          <control type="edit" format="string">
+            <heading>30002</heading>
+            <hidden>true</hidden>
+          </control>
+        </setting>
+        <setting id="phone" type="string" label="30003" help="">
+          <level>0</level>
+          <default/>
+          <constraints>
+            <allowempty>true</allowempty>
+          </constraints>
+          <control type="edit" format="string">
+            <heading>30003</heading>
+          </control>
+        </setting>
       </group>
     </category>
     <category id="output" label="30010">
       <group id="output_group">
-        <setting id="m3u_path" type="file" label="30011" source="files" default=""/>
-        <setting id="timeout" type="integer" label="30012" default="10"/>
+        <setting id="m3u_path" type="path" label="30011" help="">
+          <level>0</level>
+          <default/>
+          <constraints>
+            <writable>true</writable>
+            <allowempty>true</allowempty>
+          </constraints>
+          <control type="button" format="file">
+            <heading>30011</heading>
+          </control>
+        </setting>
+        <setting id="timeout" type="integer" label="30012" help="">
+          <level>0</level>
+          <default>10</default>
+          <constraints>
+            <minimum>3</minimum>
+            <step>1</step>
+            <maximum>30</maximum>
+          </constraints>
+          <control type="edit" format="integer">
+            <heading>30012</heading>
+          </control>
+        </setting>
       </group>
     </category>
   </section>
