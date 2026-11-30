@@ -36,7 +36,6 @@ class TelegramSource:
             self.config["api_id"],
             self.config["api_hash"],
         )
-        phone = self.config["phone"]
 
         def request_code():
             value = self.gui.Dialog().input("Código de Telegram")
@@ -54,12 +53,38 @@ class TelegramSource:
             return value
 
         try:
-            self.client.start(phone=phone, code_callback=request_code,
-                              password=request_password)
+            self.client.start(
+                phone=self.config["phone"],
+                code_callback=request_code,
+                password=request_password,
+            )
         except PasswordNeeded:
-            raise TelegramError("No se pudo completar la autenticación de Telegram.")
+            raise TelegramError("Telegram requiere completar la verificación en dos pasos.")
+        except TelegramError:
+            raise
         except Exception as exc:
             raise TelegramError("No se pudo iniciar sesión en Telegram: {}".format(exc))
+
+    @staticmethod
+    def _button_and_entity_urls(message):
+        urls = []
+        try:
+            for row in (message.buttons or []):
+                for button in row:
+                    url = getattr(button, "url", None)
+                    if url:
+                        urls.append(url)
+        except Exception:
+            pass
+        # TextUrl entities can point to a URL that is not visible in message text.
+        try:
+            for entity in (message.entities or []):
+                url = getattr(entity, "url", None)
+                if url:
+                    urls.append(url)
+        except Exception:
+            pass
+        return urls
 
     def read_recent_messages(self):
         self._login()
@@ -80,26 +105,13 @@ class TelegramSource:
                         break
                     found.append({
                         "text": message.message or "",
-                        "buttons": self._button_urls(message),
+                        "buttons": self._button_and_entity_urls(message),
                         "source": str(channel),
                         "date": message_date.isoformat(),
                     })
             except Exception as exc:
                 log("No se pudo leer {}: {}".format(channel, exc))
         return found
-
-    @staticmethod
-    def _button_urls(message):
-        urls = []
-        try:
-            for row in (message.buttons or []):
-                for button in row:
-                    url = getattr(button, "url", None)
-                    if url:
-                        urls.append(url)
-        except Exception:
-            pass
-        return urls
 
     def close(self):
         if self.client:

@@ -22,17 +22,15 @@ def notify(message, heading="MatchFinder", icon=xbmcgui.NOTIFICATION_INFO):
     xbmcgui.Dialog().notification(heading, message, icon, 5000)
 
 
-def add_item(label, url, folder=False, playable=False):
+def add_item(label, url, folder=False):
     item = xbmcgui.ListItem(label=label)
-    if playable:
-        item.setProperty("IsPlayable", "true")
     xbmcplugin.addDirectoryItem(HANDLE, url, item, isFolder=folder)
 
 
 def main_menu():
     base = sys.argv[0]
     add_item("Buscar enlaces en Telegram ahora", base + "?action=scan")
-    add_item("Abrir lista M3U generada", base + "?action=open")
+    add_item("Mostrar ubicación de la lista M3U", base + "?action=show")
     add_item("Configuración", base + "?action=settings")
     xbmcplugin.endOfDirectory(HANDLE)
 
@@ -78,10 +76,10 @@ def scan():
                 })
         if accepted:
             write_m3u(config["m3u_path"], accepted)
-            notify("{} enlaces válidos guardados.".format(len(accepted)))
+            notify("{} enlaces accesibles guardados.".format(len(accepted)))
             log("M3U creada en {}".format(config["m3u_path"]))
         else:
-            notify("No se ha encontrado ningún enlace reproducible.")
+            notify("No se ha encontrado ningún enlace HTTP/HLS accesible.")
     except TelegramError as exc:
         log("Telegram: {}".format(exc), xbmc.LOGERROR)
         notify(str(exc), icon=xbmcgui.NOTIFICATION_ERROR)
@@ -94,13 +92,12 @@ def scan():
         progress.close()
 
 
-def open_m3u():
+def show_m3u_location():
     path = load_config(ADDON)["m3u_path"]
     if not os.path.isfile(path):
         notify("Todavía no existe la lista M3U.", icon=xbmcgui.NOTIFICATION_WARNING)
         return
-    xbmc.executebuiltin('ActivateWindow(Programs)')
-    xbmcgui.Dialog().ok("MatchFinder", "Lista generada en:\n{}".format(path))
+    xbmcgui.Dialog().ok("MatchFinder", "Lista M3U generada en:\n{}".format(path))
 
 
 def run():
@@ -111,8 +108,8 @@ def run():
     action = params.get("action")
     if action == "scan":
         scan()
-    elif action == "open":
-        open_m3u()
+    elif action == "show":
+        show_m3u_location()
     elif action == "settings":
         ADDON.openSettings()
     else:
