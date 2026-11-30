@@ -5,7 +5,7 @@ import re
 import socket
 from urllib.parse import urljoin, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
-from urllib.error import HTTPError, URLError
+from urllib.error import URLError
 
 
 class UnsafeTarget(Exception):
@@ -17,7 +17,7 @@ def _validate_url(url):
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise UnsafeTarget("Solo se admiten URLs HTTP/HTTPS.")
     host = parts.hostname.lower()
-    if host in ("localhost",) or host.endswith(".localhost") or host.endswith(".local"):
+    if host == "localhost" or host.endswith(".localhost") or host.endswith(".local"):
         raise UnsafeTarget("Destino local no permitido.")
     try:
         addresses = {item[4][0] for item in socket.getaddrinfo(host, None)}
@@ -43,8 +43,7 @@ def _request(url, timeout, method="GET", headers=None):
     if headers:
         request_headers.update(headers)
     request = Request(url, headers=request_headers, method=method)
-    opener = build_opener(SafeRedirectHandler())
-    return opener.open(request, timeout=timeout)
+    return build_opener(SafeRedirectHandler()).open(request, timeout=timeout)
 
 
 def _hls_quality(body, base_url):
@@ -70,23 +69,36 @@ def check_stream(url, timeout=10):
         response = _request(url, timeout, "HEAD")
         status = getattr(response, "status", 200)
         final_url = response.geturl()
-        content_type = response.headers.get("Content-Type", "").lower()
+        content_type = response.headers.get("Content-Type", "").lower().split(";", 1)[0].strip()
         response.close()
         if status >= 400:
             raise URLError("HTTP {}".format(status))
-    except Exception:
-        try:
-            response = _request(url, timeout, "GET", {"Range": "bytes=0-4095"})
+        hls_hint = (".m3u8" in urlsplit(final_url).path.lower() or
+                    "mpegurl" in content_type)
+        body = b""
+        # Text/plain and unknown types may be HLS manifests; inspect a small prefix.
+        if hls_hint or content_type in ("", "text/plain"):
+            response = _request(final_url, timeout, "GET", {"Range": "bytes=0-65535"})
             status = getattr(response, "status", 200)
             final_url = response.geturl()
-            content_type = response.headers.get("Content-Type", "").lower()
+            content_type = response.headers.get("Content-Type", content_type).lower().split(";", 1)[0].strip()
             body = response.read(65536)
             response.close()
+            if status >= 400:
+                raise URLError("HTTP {}".format(status))
+    except Exception:
+        try:
+            response = _request(url, timeout, "GET", {"Range": "bytes=0-65535"})
+            status = getattr(response, "status", 200)
+            final_url = response.geturl()
+            content_type = response.headers.get("Content-Type", "").lower().split(";", 1)[0].strip()
+            body = response.read(65536)
+            response.close()
+            if status >= 400:
+                raise URLError("HTTP {}".format(status))
         except Exception as exc:
             result["error"] = str(exc)
             return result
-    else:
-        body = b""
 
     result["url"] = final_url
     is_hls = (".m3u8" in urlsplit(final_url).path.lower() or
@@ -105,7 +117,18 @@ def check_stream(url, timeout=10):
             result["error"] = "La respuesta no parece un manifiesto HLS."
             return result
         result["url"], result["quality"] = _hls_quality(body, final_url)
+        result["ok"] = True
+        return result
+
+    if content_type.startswith("video/") or content_type.startswith("audio/") or content_type == "application/octet-stream":
+        result["quality"] = content_type or "HTTP multimedia"
+        result["ok"] = True
+        return result
+
+    if content_type in ("text/html", "application/xhtml+xml"):
+        result["error"] = "El servidor ha devuelto una página HTML, no un flujo multimedia."
+    elif content_type:
+        result["error"] = "Tipo de contenido no multimedia: {}".format(content_type)
     else:
-        result["quality"] = "HTTP accesible"
-    result["ok"] = True
+        result["error"] = "El servidor no ha identificado el tipo de contenido."
     return result

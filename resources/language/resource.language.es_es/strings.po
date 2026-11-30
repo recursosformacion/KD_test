@@ -21,8 +21,8 @@ msgid "Telegram phone number"
 msgstr "Teléfono de Telegram"
 
 msgctxt "#30004"
-msgid "Channels or chats"
-msgstr "Canales o chats"
+msgid "Channels or chats (comma-separated)"
+msgstr "Canales o chats (separados por comas)"
 
 msgctxt "#30010"
 msgid "Output"
@@ -33,5 +33,5 @@ msgid "M3U file path"
 msgstr "Ruta del archivo M3U"
 
 msgctxt "#30012"
-msgid "Link timeout"
-msgstr "Tiempo máximo por enlace"
+msgid "Link timeout (seconds)"
+msgstr "Tiempo máximo por enlace (segundos)"

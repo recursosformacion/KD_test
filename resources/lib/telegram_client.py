@@ -46,7 +46,7 @@ class TelegramSource:
         def request_password():
             value = self.gui.Dialog().input(
                 "Contraseña de verificación en dos pasos",
-                option=self.gui.INPUT_ALPHANUM,
+                type=self.gui.INPUT_PASSWORD,
             )
             if not value:
                 raise TelegramError("Se necesita la contraseña de Telegram.")
@@ -76,7 +76,6 @@ class TelegramSource:
                         urls.append(url)
         except Exception:
             pass
-        # TextUrl entities can point to a URL that is not visible in message text.
         try:
             for entity in (message.entities or []):
                 url = getattr(entity, "url", None)
