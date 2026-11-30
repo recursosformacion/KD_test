@@ -17,13 +17,14 @@ def extract_links(messages):
             parsed = urlparse(url)
             if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
                 continue
-            key = url.lower()
+            source = str(message.get("source", ""))
+            key = (source, url.lower())
             if key in seen:
                 continue
             seen.add(key)
             output.append({
                 "url": url,
                 "title": "",
-                "source": message.get("source", ""),
+                "source": source,
             })
     return output

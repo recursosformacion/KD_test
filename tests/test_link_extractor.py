@@ -24,5 +24,15 @@ class LinkExtractorTests(unittest.TestCase):
         self.assertEqual([x["url"] for x in result], ["https://example.org/a"])
 
 
+
+    def test_same_url_in_different_channels_is_counted_for_each_source(self):
+        messages = [
+            {"text": "https://example.com/live", "source": "channel_a"},
+            {"text": "https://example.com/live", "source": "channel_b"},
+        ]
+        links = extract_links(messages)
+        self.assertEqual(len(links), 2)
+        self.assertEqual({item["source"] for item in links}, {"channel_a", "channel_b"})
+
 if __name__ == "__main__":
     unittest.main()

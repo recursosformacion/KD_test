@@ -193,6 +193,7 @@ def scan(channels_override=None):
         totals = {channel: 0 for channel in channels}
         valid = {channel: 0 for channel in channels}
         accepted = []
+        accepted_urls = set()
         total = len(urls)
 
         for index, entry in enumerate(urls):
@@ -210,6 +211,10 @@ def scan(channels_override=None):
             if result["ok"]:
                 if source in valid:
                     valid[source] += 1
+                dedupe_key = result["url"].lower()
+                if dedupe_key in accepted_urls:
+                    continue
+                accepted_urls.add(dedupe_key)
                 accepted.append({
                     "url": result["url"],
                     "title": entry.get("title") or result.get("title") or "Fuente de vídeo",
