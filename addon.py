@@ -56,7 +56,7 @@ def main_menu():
 
 def _prompt_channel(title):
     # INPUT accepts Telegram identifiers containing @, underscores and hyphens.
-    value = xbmcgui.Dialog().input(title, type=xbmcgui.INPUT)
+    value = xbmcgui.Dialog().input(title, type=xbmcgui.INPUT_ALPHANUM)
     return (value or "").strip()
 
 
