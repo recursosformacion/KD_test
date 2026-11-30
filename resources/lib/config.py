@@ -34,6 +34,7 @@ def load_config(addon):
         "api_hash": addon.getSetting("api_hash").strip(),
         "phone": addon.getSetting("phone").strip(),
         "session_path": os.path.join(profile, "telegram_session"),
+        "channel_db_path": os.path.join(profile, "channels.sqlite"),
         "channels": channels,
         "lookback_hours": 2,
         "timeout": timeout,
