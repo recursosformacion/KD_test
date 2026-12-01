@@ -1,17 +1,18 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.3.0" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.7.0" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
   <extension point="xbmc.python.pluginsource" library="addon.py">
     <provides>video</provides>
   </extension>
+  <extension point="xbmc.service" library="service.py"/>
   <extension point="xbmc.addon.metadata">
-    <summary lang="es_ES">Recopila y verifica enlaces de vídeo de fuentes Telegram autorizadas.</summary>
-    <description lang="es_ES">Consulta canales configurados, comprueba enlaces HTTP/HLS y genera una lista M3U local para IPTV Simple Client.</description>
+    <summary lang="es_ES">Descubre canales de Telegram, evalúa calidad y genera una lista M3U ordenada para IPTV Simple.</summary>
+    <description lang="es_ES">Busca canales públicos en Telegram por palabras clave, detecta canales de respaldo, comprueba enlaces HTTP/HLS y genera una lista M3U ordenada por ranking de calidad para IPTV Simple Client.</description>
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>Catálogo local de canales, evaluación de enlaces y dependencias incluidas para Kodi.</news>
+    <news>0.7.0: verifica enlaces alternativos de TDT (soluciona La 1/La 2), añade radios nacionales y agrupa el M3U en TDT, RADIOS y FUTBOL.</news>
   </extension>
 </addon>

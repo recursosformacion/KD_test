@@ -36,6 +36,40 @@
         </setting>
       </group>
     </category>
+    <category id="discovery" label="30020">
+      <group id="discovery_group">
+        <setting id="search_keywords" type="string" label="30021" help="">
+          <level>0</level>
+          <default/>
+          <constraints>
+            <allowempty>true</allowempty>
+          </constraints>
+          <control type="edit" format="string">
+            <heading>30021</heading>
+          </control>
+        </setting>
+        <setting id="min_subscribers" type="integer" label="30024" help="">
+          <level>0</level>
+          <default>5000</default>
+          <constraints>
+            <minimum>0</minimum>
+          </constraints>
+          <control type="edit" format="integer">
+            <heading>30024</heading>
+          </control>
+        </setting>
+        <setting id="auto_discover" type="boolean" label="30022" help="">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle"/>
+        </setting>
+        <setting id="auto_scan_on_startup" type="boolean" label="30023" help="">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle"/>
+        </setting>
+      </group>
+    </category>
     <category id="output" label="30010">
       <group id="output_group">
         <setting id="m3u_path" type="path" label="30011" help="">
@@ -45,8 +79,25 @@
             <writable>true</writable>
             <allowempty>true</allowempty>
           </constraints>
-          <control type="button" format="file">
+          <control type="button" format="path">
             <heading>30011</heading>
+          </control>
+        </setting>
+        <setting id="include_national_tv" type="boolean" label="30014" help="">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle"/>
+        </setting>
+        <setting id="lookback_hours" type="integer" label="30013" help="">
+          <level>0</level>
+          <default>6</default>
+          <constraints>
+            <minimum>1</minimum>
+            <step>1</step>
+            <maximum>48</maximum>
+          </constraints>
+          <control type="edit" format="integer">
+            <heading>30013</heading>
           </control>
         </setting>
         <setting id="timeout" type="integer" label="30012" help="">

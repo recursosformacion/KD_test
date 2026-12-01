@@ -1,12 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Telegram reader based on Telethon's documented user-client API.
+"""Telegram reader and channel discovery based on Telethon's user-client API.
 
-Telethon must be installed in the Python environment used by Kodi. The first
+The release ZIP vendors Telethon and its pure-Python dependencies. The first
 login is interactive and stores a local session in the add-on profile.
 """
 from datetime import datetime, timedelta, timezone
 import os
 import sys
+
+# Kodi 21 on Windows embeds Python 3.8 whose C extension `_asyncio.pyd` crashes
+# (0xc0000005) across Kodi's Python sub-interpreters. Blocking `_asyncio` before
+# importing `asyncio` forces Python's safe pure-Python Future/Task classes.
+sys.modules["_asyncio"] = None
+import asyncio
 
 # The release ZIP vendors Telethon and its pure-Python dependencies here.
 # This keeps Kodi independent from the machine-wide Python installation.
@@ -21,14 +27,35 @@ class TelegramError(Exception):
     pass
 
 
+def _create_event_loop():
+    """Create an asyncio loop usable from Kodi's add-on thread.
+
+    Kodi runs add-ons in a secondary thread / sub-interpreter. On Windows the
+    default ProactorEventLoop calls signal.set_wakeup_fd(), which raises
+    "set_wakeup_fd only works in main thread". SelectorEventLoop does not
+    touch signals, so it works both on Windows and on Linux (Raspberry Pi).
+    """
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    loop = asyncio.SelectorEventLoop()
+    asyncio.set_event_loop(loop)
+    return loop
+
+
 class TelegramSource:
-    def __init__(self, config, gui):
+    def __init__(self, config, gui=None, interactive=True):
         self.config = config
         self.gui = gui
+        self.interactive = interactive and gui is not None
         self.client = None
+        self.loop = None
         self.failures = []
 
     def _ensure_dependency(self):
+        # The loop must exist before telethon.sync is used: its synchronous
+        # wrappers run every call on the current thread's event loop.
+        if self.loop is None:
+            self.loop = _create_event_loop()
         try:
             from telethon.sync import TelegramClient
             from telethon.errors import SessionPasswordNeededError
@@ -39,12 +66,28 @@ class TelegramSource:
             )
 
     def _login(self):
+        if self.client is not None:
+            return
         TelegramClient, PasswordNeeded = self._ensure_dependency()
         self.client = TelegramClient(
             self.config["session_path"],
             self.config["api_id"],
             self.config["api_hash"],
+            loop=self.loop,
         )
+
+        if not self.interactive:
+            try:
+                self.client.connect()
+                if not self.client.is_user_authorized():
+                    raise TelegramError(
+                        "Sesión de Telegram no iniciada. Abre el addon una vez para iniciar sesión."
+                    )
+                return
+            except TelegramError:
+                raise
+            except Exception as exc:
+                raise TelegramError("No se pudo conectar con Telegram: {}".format(exc))
 
         def request_code():
             value = self.gui.Dialog().input("Código de Telegram")
@@ -55,7 +98,8 @@ class TelegramSource:
         def request_password():
             value = self.gui.Dialog().input(
                 "Contraseña de verificación en dos pasos",
-                type=self.gui.INPUT_PASSWORD,
+                type=self.gui.INPUT_ALPHANUM,
+                option=self.gui.ALPHANUM_HIDE_INPUT,
             )
             if not value:
                 raise TelegramError("Se necesita la contraseña de Telegram.")
@@ -73,6 +117,51 @@ class TelegramSource:
             raise
         except Exception as exc:
             raise TelegramError("No se pudo iniciar sesión en Telegram: {}".format(exc))
+
+    def search_channels(self, keywords, limit_per_keyword=20, min_subscribers=0):
+        """Search public Telegram broadcast channels matching keywords.
+
+        Filters out channels below min_subscribers, deduplicates by username,
+        and sorts by subscriber count descending.
+        """
+        self._login()
+        from telethon.tl.functions.contacts import SearchRequest
+        from telethon.tl.types import Channel
+
+        min_subs = max(0, int(min_subscribers or 0))
+        found = {}
+        for raw_keyword in (keywords or []):
+            keyword = str(raw_keyword or "").strip()
+            if not keyword:
+                continue
+            try:
+                response = self.client(SearchRequest(q=keyword, limit=limit_per_keyword))
+                for chat in getattr(response, "chats", []) or []:
+                    if not isinstance(chat, Channel):
+                        continue
+                    if not getattr(chat, "broadcast", False):
+                        continue
+                    username = (getattr(chat, "username", None) or "").strip()
+                    if not username:
+                        continue
+                    subscribers = int(getattr(chat, "participants_count", 0) or 0)
+                    if subscribers < min_subs:
+                        continue
+                    key = username.casefold()
+                    existing = found.get(key)
+                    if existing is None or subscribers > existing["subscribers"]:
+                        found[key] = {
+                            "identifier": key,
+                            "display_name": (getattr(chat, "title", None) or username).strip(),
+                            "subscribers": subscribers,
+                        }
+            except Exception as exc:
+                log("Error buscando canales para '{}': {}".format(keyword, exc))
+
+        return sorted(
+            found.values(),
+            key=lambda item: (-item["subscribers"], item["identifier"]),
+        )
 
     @staticmethod
     def _button_and_entity_urls(message):
@@ -94,14 +183,15 @@ class TelegramSource:
             pass
         return urls
 
-    def read_recent_messages(self):
+    def read_recent_messages(self, channels=None):
         self._login()
         cutoff = datetime.now(timezone.utc) - timedelta(
             hours=self.config["lookback_hours"]
         )
+        target_channels = channels if channels is not None else self.config["channels"]
         found = []
         self.failures = []
-        for channel in self.config["channels"]:
+        for channel in target_channels:
             try:
                 entity = self.client.get_entity(channel)
                 for message in self.client.iter_messages(entity, limit=300):
@@ -130,3 +220,18 @@ class TelegramSource:
             except Exception:
                 pass
             self.client = None
+        if self.loop is not None:
+            try:
+                pending = [t for t in asyncio.all_tasks(self.loop) if not t.done()]
+                for task in pending:
+                    task.cancel()
+                if pending:
+                    self.loop.run_until_complete(
+                        asyncio.gather(*pending, return_exceptions=True))
+                self.loop.run_until_complete(self.loop.shutdown_asyncgens())
+            except Exception:
+                pass
+            finally:
+                self.loop.close()
+                asyncio.set_event_loop(None)
+                self.loop = None

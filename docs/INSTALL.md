@@ -16,7 +16,7 @@ Las compilaciones de MatchFinder generan un ZIP de Kodi que incluye Telethon y s
 1. Abre el repositorio de MatchFinder en GitHub y entra en **Actions**.
 2. Abre la ejecución más reciente del flujo **Build Kodi ZIP** que haya terminado correctamente.
 3. Descarga el artefacto `matchfinder-kodi-zip`.
-4. Extrae el artefacto descargado: dentro estará `plugin.video.matchfinder-0.3.0.zip`.
+4. Extrae el artefacto descargado: dentro estará `plugin.video.matchfinder-0.7.0.zip`.
 5. En Kodi, abre **Add-ons → Install from zip file** y selecciona ese ZIP.
 6. Si Kodi solicita permitir instalaciones desde orígenes desconocidos, habilita esa opción en los ajustes de Add-ons.
 
@@ -44,7 +44,7 @@ Abre los ajustes de MatchFinder:
 
 1. Introduce API ID y API hash.
 2. Introduce el teléfono de Telegram en formato internacional.
-3. Configura la ruta de salida de `matchfinder.m3u`, o deja la ruta predeterminada.
+3. Elige la carpeta donde se generará `matchfinder.m3u`, o déjala vacía para usar el perfil del addon.
 4. Ajusta el timeout si lo necesitas.
 
 La gestión de canales se realiza desde el menú **Gestionar canales**. Puedes añadir directamente un canal activo o incorporarlo como candidato pendiente para verificarlo antes de activarlo.

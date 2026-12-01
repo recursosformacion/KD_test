@@ -1,0 +1,65 @@
+msgid ""
+msgstr ""
+"Language: en_GB\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "#30000"
+msgid "Telegram"
+msgstr ""
+
+msgctxt "#30001"
+msgid "API ID"
+msgstr ""
+
+msgctxt "#30002"
+msgid "API hash"
+msgstr ""
+
+msgctxt "#30003"
+msgid "Telegram phone number"
+msgstr ""
+
+msgctxt "#30004"
+msgid "Channels or chats (comma-separated)"
+msgstr ""
+
+msgctxt "#30010"
+msgid "Output"
+msgstr ""
+
+msgctxt "#30011"
+msgid "M3U output folder"
+msgstr ""
+
+msgctxt "#30012"
+msgid "Link timeout (seconds)"
+msgstr ""
+
+msgctxt "#30013"
+msgid "Message lookback window (hours)"
+msgstr ""
+
+msgctxt "#30014"
+msgid "Include Spanish national TV channels first"
+msgstr ""
+
+msgctxt "#30020"
+msgid "Discovery"
+msgstr ""
+
+msgctxt "#30021"
+msgid "Search keywords (comma-separated)"
+msgstr ""
+
+msgctxt "#30022"
+msgid "Auto-discover channels before scanning"
+msgstr ""
+
+msgctxt "#30023"
+msgid "Auto-scan on Kodi startup"
+msgstr ""
+
+msgctxt "#30024"
+msgid "Minimum channel subscribers"
+msgstr ""

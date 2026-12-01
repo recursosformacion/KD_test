@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Conservative HTTP/HLS availability checks; does not bypass access controls."""
+"""Conservative HTTP/HLS availability checks and quality scoring."""
 import ipaddress
 import re
 import socket
+import time
 from urllib.parse import urljoin, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import URLError
@@ -39,7 +40,7 @@ class SafeRedirectHandler(HTTPRedirectHandler):
 
 def _request(url, timeout, method="GET", headers=None):
     _validate_url(url)
-    request_headers = {"User-Agent": "MatchFinder-Kodi/0.1", "Accept": "*/*"}
+    request_headers = {"User-Agent": "MatchFinder-Kodi/0.4", "Accept": "*/*"}
     if headers:
         request_headers.update(headers)
     request = Request(url, headers=request_headers, method=method)
@@ -49,22 +50,87 @@ def _request(url, timeout, method="GET", headers=None):
 def _hls_quality(body, base_url):
     lines = [line.strip() for line in body.decode("utf-8", "replace").splitlines()]
     variants = []
-    pending_bandwidth = None
+    pending = None
     for line in lines:
         if line.startswith("#EXT-X-STREAM-INF:"):
-            match = re.search(r"(?:^|,)BANDWIDTH=(\d+)", line.split(":", 1)[1])
-            pending_bandwidth = int(match.group(1)) if match else 0
-        elif line and not line.startswith("#") and pending_bandwidth is not None:
-            variants.append((pending_bandwidth, urljoin(base_url, line)))
-            pending_bandwidth = None
+            attrs = line.split(":", 1)[1]
+            bw_match = re.search(r"(?:^|,)BANDWIDTH=(\d+)", attrs)
+            res_match = re.search(r"(?:^|,)RESOLUTION=(\d+)x(\d+)", attrs)
+            bandwidth = int(bw_match.group(1)) if bw_match else 0
+            height = int(res_match.group(2)) if res_match else 0
+            pending = (height, bandwidth)
+        elif line and not line.startswith("#") and pending is not None:
+            height, bandwidth = pending
+            variants.append((height, bandwidth, urljoin(base_url, line)))
+            pending = None
     if variants:
-        bandwidth, variant_url = max(variants, key=lambda value: value[0])
-        return variant_url, "{} kbps".format(int(bandwidth / 1000))
-    return base_url, "HLS"
+        height, bandwidth, variant_url = max(variants, key=lambda v: (v[0], v[1]))
+        bitrate_kbps = int(bandwidth / 1000) if bandwidth else 0
+        parts = []
+        if height:
+            parts.append("{}p".format(height))
+        if bitrate_kbps:
+            parts.append("{} kbps".format(bitrate_kbps))
+        label = " · ".join(parts) if parts else "HLS"
+        return variant_url, label, height, bitrate_kbps
+    return base_url, "HLS", 0, 0
+
+
+def compute_quality_score(result, channel_reliability=None):
+    """Compute a 0-100 ranking score from resolution, bitrate, latency and history."""
+    height = int(result.get("height") or 0)
+    bitrate_kbps = int(result.get("bitrate_kbps") or 0)
+    latency_ms = int(result.get("latency_ms") or 0)
+    is_hls = bool(result.get("is_hls"))
+
+    # Resolution / bitrate component (0-60)
+    if height >= 1080 or bitrate_kbps >= 4500:
+        media_score = 60
+    elif height >= 720 or bitrate_kbps >= 2200:
+        media_score = 48
+    elif height >= 480 or bitrate_kbps >= 1000:
+        media_score = 35
+    elif bitrate_kbps > 0:
+        media_score = 28
+    elif is_hls:
+        media_score = 25
+    else:
+        media_score = 20
+
+    # Response latency component (0-20)
+    if latency_ms <= 0:
+        latency_score = 10
+    elif latency_ms <= 350:
+        latency_score = 20
+    elif latency_ms <= 900:
+        latency_score = 15
+    elif latency_ms <= 2000:
+        latency_score = 10
+    else:
+        latency_score = 5
+
+    # Channel historical reliability component (0-20)
+    if channel_reliability is None:
+        reliability_score = 10
+    else:
+        reliability_score = int(round(max(0.0, min(1.0, float(channel_reliability))) * 20))
+
+    return min(100, media_score + latency_score + reliability_score)
 
 
 def check_stream(url, timeout=10):
-    result = {"ok": False, "url": url, "quality": "", "title": ""}
+    started = time.monotonic()
+    result = {
+        "ok": False,
+        "url": url,
+        "quality": "",
+        "title": "",
+        "height": 0,
+        "bitrate_kbps": 0,
+        "latency_ms": 0,
+        "is_hls": False,
+        "score": 0,
+    }
     try:
         response = _request(url, timeout, "HEAD")
         status = getattr(response, "status", 200)
@@ -101,6 +167,7 @@ def check_stream(url, timeout=10):
             return result
 
     result["url"] = final_url
+    result["latency_ms"] = int((time.monotonic() - started) * 1000)
     is_hls = (".m3u8" in urlsplit(final_url).path.lower() or
               "mpegurl" in content_type or body.lstrip().startswith(b"#EXTM3U"))
     if is_hls:
@@ -116,13 +183,20 @@ def check_stream(url, timeout=10):
         if not body.lstrip().startswith(b"#EXTM3U"):
             result["error"] = "La respuesta no parece un manifiesto HLS."
             return result
-        result["url"], result["quality"] = _hls_quality(body, final_url)
+        variant_url, label, height, bitrate_kbps = _hls_quality(body, final_url)
+        result["url"] = variant_url
+        result["quality"] = label
+        result["height"] = height
+        result["bitrate_kbps"] = bitrate_kbps
+        result["is_hls"] = True
         result["ok"] = True
+        result["score"] = compute_quality_score(result)
         return result
 
     if content_type.startswith("video/") or content_type.startswith("audio/") or content_type == "application/octet-stream":
         result["quality"] = content_type or "HTTP multimedia"
         result["ok"] = True
+        result["score"] = compute_quality_score(result)
         return result
 
     if content_type in ("text/html", "application/xhtml+xml"):

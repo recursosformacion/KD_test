@@ -1,14 +1,58 @@
 # -*- coding: utf-8 -*-
-"""SQLite repository for the user-managed Telegram channel catalogue."""
+"""SQLite repository for the user-managed Telegram channel catalogue and keyword sets."""
+import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 STATUSES = ("pending", "active", "suspect", "archived")
 
+BUILTIN_KEYWORD_SETS = (
+    ("Español", (
+        "fútbol en vivo",
+        "partido en directo",
+        "streaming fútbol",
+        "ver fútbol",
+        "LaLiga directo",
+    )),
+    ("Inglés", (
+        "football stream",
+        "live football",
+        "soccer stream",
+        "match stream",
+        "live match",
+    )),
+    ("Francés", (
+        "foot streaming",
+        "match en direct",
+        "foot en direct",
+    )),
+    ("Portugués", (
+        "futebol ao vivo",
+        "jogo ao vivo",
+    )),
+    ("BARÇA", (
+        "Barça live",
+        "Barcelona stream",
+        "FCB en vivo",
+        "Barça directo",
+        "Blaugrana stream",
+        "Culé live",
+    )),
+    ("Generales", (
+        "Champions League stream",
+        "LaLiga stream",
+        "Copa del Rey directo",
+        "UEFA stream",
+    )),
+)
+
+
 def _utc_now():
     return datetime.now(timezone.utc)
+
 
 def _iso(value=None):
     value = value or _utc_now()
@@ -17,6 +61,22 @@ def _iso(value=None):
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def _dedupe_keywords(keywords):
+    cleaned = []
+    seen = set()
+    for raw in (keywords or []):
+        word = str(raw or "").strip()
+        if not word:
+            continue
+        key = word.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        cleaned.append(word)
+    return cleaned
+
 
 def normalize_channel(identifier):
     """Normalize @usernames, numeric IDs and public t.me links."""
@@ -34,6 +94,7 @@ def normalize_channel(identifier):
         raise ValueError("Identificador de canal no válido.")
     return value if value.isdigit() or value.startswith("-") else value.casefold()
 
+
 class ChannelRepository:
     """Small SQLite data layer; lifecycle transitions never delete rows."""
     def __init__(self, database_path):
@@ -43,11 +104,21 @@ class ChannelRepository:
             os.makedirs(parent)
         self._initialize()
 
+    @contextmanager
     def _connect(self):
+        """Open a connection, commit/rollback the transaction and always close it.
+
+        sqlite3's own context manager only handles the transaction and leaves
+        the connection open, which keeps the database file locked on Windows.
+        """
         db = sqlite3.connect(self.database_path, timeout=15)
-        db.execute("PRAGMA foreign_keys = ON")
-        db.row_factory = sqlite3.Row
-        return db
+        try:
+            db.execute("PRAGMA foreign_keys = ON")
+            db.row_factory = sqlite3.Row
+            with db:
+                yield db
+        finally:
+            db.close()
 
     def _initialize(self):
         with self._connect() as db:
@@ -58,6 +129,7 @@ class ChannelRepository:
                     display_name TEXT NOT NULL DEFAULT '',
                     source TEXT NOT NULL DEFAULT 'manual',
                     status TEXT NOT NULL DEFAULT 'active',
+                    subscribers INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     last_checked_at TEXT,
@@ -72,6 +144,14 @@ class ChannelRepository:
                     CHECK(last_valid_links <= last_total_links)
                 )
             """)
+            # Migrate existing databases created before the subscribers column existed.
+            columns = {
+                row["name"]
+                for row in db.execute("PRAGMA table_info(channels)").fetchall()
+            }
+            if "subscribers" not in columns:
+                db.execute("ALTER TABLE channels ADD COLUMN subscribers INTEGER NOT NULL DEFAULT 0")
+
             db.execute("CREATE INDEX IF NOT EXISTS idx_channels_status ON channels(status)")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS channel_evaluations (
@@ -85,30 +165,64 @@ class ChannelRepository:
             """)
             db.execute("CREATE INDEX IF NOT EXISTS idx_evaluations_channel_date ON channel_evaluations(channel_id, checked_at)")
 
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS keyword_sets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                    keywords_json TEXT NOT NULL,
+                    is_builtin INTEGER NOT NULL DEFAULT 0,
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+            """)
+            now = _iso()
+            for name, keywords in BUILTIN_KEYWORD_SETS:
+                db.execute("""
+                    INSERT OR IGNORE INTO keyword_sets(name, keywords_json, is_builtin, enabled, created_at, updated_at)
+                    VALUES (?, ?, 1, 1, ?, ?)
+                """, (name, json.dumps(list(keywords), ensure_ascii=False), now, now))
+
     @staticmethod
     def _row(row):
         return dict(row) if row is not None else None
 
-    def add_channel(self, identifier, display_name="", source="manual"):
-        """Add a channel explicitly selected by the user."""
-        return self._upsert(identifier, display_name, source, "active")
+    @staticmethod
+    def _keyword_set_row(row):
+        if row is None:
+            return None
+        data = dict(row)
+        try:
+            keywords = json.loads(data.pop("keywords_json") or "[]")
+        except ValueError:
+            keywords = []
+        data["keywords"] = [str(k) for k in keywords if str(k).strip()]
+        data["is_builtin"] = bool(data["is_builtin"])
+        data["enabled"] = bool(data["enabled"])
+        return data
 
-    def add_candidate(self, identifier, display_name="", source="user"):
-        """Queue a candidate for evaluation without activating it."""
-        return self._upsert(identifier, display_name, source, "pending")
+    def add_channel(self, identifier, display_name="", source="manual", subscribers=0):
+        """Add or update a channel explicitly selected by the user (never duplicates)."""
+        return self._upsert(identifier, display_name, source, "active", subscribers=subscribers)
 
-    def _upsert(self, identifier, display_name, source, status):
+    def add_candidate(self, identifier, display_name="", source="user", subscribers=0):
+        """Queue or update a candidate for evaluation without activating it."""
+        return self._upsert(identifier, display_name, source, "pending", subscribers=subscribers)
+
+    def _upsert(self, identifier, display_name, source, status, subscribers=0):
         key, now = normalize_channel(identifier), _iso()
+        subs = max(0, int(subscribers or 0))
         with self._connect() as db:
             db.execute("""
-                INSERT INTO channels(identifier, display_name, source, status, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO channels(identifier, display_name, source, status, subscribers, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(identifier) DO UPDATE SET
                     display_name = CASE WHEN excluded.display_name != '' THEN excluded.display_name ELSE channels.display_name END,
+                    subscribers = CASE WHEN excluded.subscribers > 0 THEN excluded.subscribers ELSE channels.subscribers END,
                     updated_at = excluded.updated_at,
                     status = CASE WHEN excluded.status = 'active' THEN 'active' ELSE channels.status END,
                     archived_at = CASE WHEN excluded.status = 'active' THEN NULL ELSE channels.archived_at END
-            """, (key, (display_name or "").strip(), (source or "manual").strip(), status, now, now))
+            """, (key, (display_name or "").strip(), (source or "manual").strip(), status, subs, now, now))
             return self._row(db.execute("SELECT * FROM channels WHERE identifier = ?", (key,)).fetchone())
 
     def list_channels(self, status=None):
@@ -188,7 +302,6 @@ class ChannelRepository:
                     changed.append({"identifier": row["identifier"], "from": row["status"], "to": status})
         return changed
 
-
     def set_status(self, identifier, status):
         """Change a channel state explicitly from the Kodi management screen."""
         if status not in STATUSES:
@@ -211,3 +324,78 @@ class ChannelRepository:
         with self._connect() as db:
             cursor = db.execute("DELETE FROM channels WHERE identifier = ?", (key,))
             return cursor.rowcount > 0
+
+    # --- Keyword sets (built-in presets + user-named custom sets) ---
+
+    def list_keyword_sets(self, enabled_only=False):
+        with self._connect() as db:
+            query = "SELECT * FROM keyword_sets"
+            if enabled_only:
+                query += " WHERE enabled = 1"
+            rows = db.execute(query + " ORDER BY is_builtin DESC, id ASC").fetchall()
+            return [self._keyword_set_row(row) for row in rows]
+
+    def save_keyword_set(self, name, keywords, enabled=True):
+        """Create or update a named custom keyword set."""
+        clean_name = (name or "").strip()
+        if not clean_name:
+            raise ValueError("El nombre del conjunto no puede estar vacío.")
+        clean_keywords = _dedupe_keywords(keywords)
+        if not clean_keywords:
+            raise ValueError("Debes indicar al menos una palabra clave.")
+        now = _iso()
+        payload = json.dumps(clean_keywords, ensure_ascii=False)
+        with self._connect() as db:
+            existing = db.execute(
+                "SELECT id, is_builtin FROM keyword_sets WHERE name = ?",
+                (clean_name,),
+            ).fetchone()
+            if existing and existing["is_builtin"]:
+                raise ValueError("No se puede sobrescribir el conjunto predefinido '{}'.".format(clean_name))
+            db.execute("""
+                INSERT INTO keyword_sets(name, keywords_json, is_builtin, enabled, created_at, updated_at)
+                VALUES (?, ?, 0, ?, ?, ?)
+                ON CONFLICT(name) DO UPDATE SET
+                    keywords_json = excluded.keywords_json,
+                    enabled = excluded.enabled,
+                    updated_at = excluded.updated_at
+            """, (clean_name, payload, 1 if enabled else 0, now, now))
+            return self._keyword_set_row(
+                db.execute("SELECT * FROM keyword_sets WHERE name = ?", (clean_name,)).fetchone()
+            )
+
+    def set_keyword_set_enabled(self, name, enabled):
+        clean_name = (name or "").strip()
+        now = _iso()
+        with self._connect() as db:
+            cursor = db.execute(
+                "UPDATE keyword_sets SET enabled = ?, updated_at = ? WHERE name = ?",
+                (1 if enabled else 0, now, clean_name),
+            )
+            if not cursor.rowcount:
+                raise KeyError("Conjunto de palabras clave no encontrado: {}".format(clean_name))
+            return self._keyword_set_row(
+                db.execute("SELECT * FROM keyword_sets WHERE name = ?", (clean_name,)).fetchone()
+            )
+
+    def delete_keyword_set(self, name):
+        clean_name = (name or "").strip()
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT id, is_builtin FROM keyword_sets WHERE name = ?",
+                (clean_name,),
+            ).fetchone()
+            if row is None:
+                return False
+            if row["is_builtin"]:
+                raise ValueError("Los conjuntos predefinidos no se pueden eliminar (puedes desactivarlos).")
+            db.execute("DELETE FROM keyword_sets WHERE id = ?", (row["id"],))
+            return True
+
+    def active_keywords(self, extra_keywords=None):
+        """Return deduplicated keywords from all enabled sets plus optional extras."""
+        combined = []
+        for kset in self.list_keyword_sets(enabled_only=True):
+            combined.extend(kset["keywords"])
+        combined.extend(extra_keywords or [])
+        return _dedupe_keywords(combined)

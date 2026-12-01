@@ -29,9 +29,37 @@ msgid "Output"
 msgstr "Salida"
 
 msgctxt "#30011"
-msgid "M3U file path"
-msgstr "Ruta del archivo M3U"
+msgid "M3U output folder"
+msgstr "Carpeta de la lista M3U"
 
 msgctxt "#30012"
 msgid "Link timeout (seconds)"
 msgstr "Tiempo máximo por enlace (segundos)"
+
+msgctxt "#30013"
+msgid "Message lookback window (hours)"
+msgstr "Ventana de mensajes (horas)"
+
+msgctxt "#30014"
+msgid "Include Spanish national TV channels first"
+msgstr "Incluir televisiones nacionales primero (TDT España)"
+
+msgctxt "#30020"
+msgid "Discovery"
+msgstr "Descubrimiento"
+
+msgctxt "#30021"
+msgid "Search keywords (comma-separated)"
+msgstr "Palabras clave de búsqueda (separadas por comas)"
+
+msgctxt "#30022"
+msgid "Auto-discover channels before scanning"
+msgstr "Buscar nuevos canales automáticamente al escanear"
+
+msgctxt "#30023"
+msgid "Auto-scan on Kodi startup"
+msgstr "Escanear automáticamente al arrancar Kodi"
+
+msgctxt "#30024"
+msgid "Minimum channel subscribers"
+msgstr "Mínimo de suscriptores por canal"
