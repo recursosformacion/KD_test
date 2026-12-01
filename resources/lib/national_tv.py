@@ -145,6 +145,11 @@ def _parse_tdtchannels_payload(
             continue
         seen_urls.add(key)
         prefix = "tdtr" if is_radio else "tdt"
+        m3u_group = (
+            group_name
+            if is_radio or not item["region"]
+            else "{} - {}".format(group_name, item["region"])
+        )
         entries.append({
             "identifier": _stable_id(prefix, "{}|{}|{}".format(item["country"], item["region"], item["title"])),
             "display_name": item["title"],
@@ -152,7 +157,7 @@ def _parse_tdtchannels_payload(
             "stream_url": chosen_url,
             "title": item["title"],
             "quality": "",
-            "group": item["group"],
+            "group": m3u_group,
             "category": item["category"],
             "topic": item["topic"],
             "country": item["country"],

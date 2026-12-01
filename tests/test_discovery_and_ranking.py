@@ -178,7 +178,7 @@ class DiscoveryAndRankingTests(unittest.TestCase):
         )
         self.assertEqual([c["title"] for c in national], ["La 1", "Teledeporte"])
         self.assertEqual(national[0]["url"], "https://example.org/la1_ok.m3u8")
-        self.assertEqual(national[0]["group"], "TDT")
+        self.assertEqual(national[0]["group"], "TDT - Nacional")
 
         radio_payload = {
             "countries": [{
@@ -224,7 +224,7 @@ class DiscoveryAndRankingTests(unittest.TestCase):
                 content = stream.read()
             self.assertLess(content.index("La 1"), content.index("Cadena SER"))
             self.assertLess(content.index("Cadena SER"), content.index("#1 Partido HD"))
-            self.assertIn('tvg-id="La1.TV" tvg-logo="https://example.org/la1.png" group-title="TDT",La 1', content)
+            self.assertIn('tvg-id="La1.TV" tvg-logo="https://example.org/la1.png" group-title="TDT - Nacional",La 1', content)
             self.assertIn('group-title="RADIOS",Cadena SER', content)
             self.assertIn('group-title="FUTBOL",#1 Partido HD [1080p]', content)
 

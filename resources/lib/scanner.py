@@ -244,6 +244,7 @@ def run_scan(
             urls = extract_links(messages)
             totals = {channel: 0 for channel in channels}
             valid = {channel: 0 for channel in channels}
+            best_by_channel = {}
             total = len(urls)
 
             for index, entry in enumerate(urls):
@@ -294,17 +295,27 @@ def run_scan(
                     "score": score,
                     "bitrate_kbps": result.get("bitrate_kbps", 0),
                     "latency_ms": result.get("latency_ms", 0),
+                    "availability": result.get("availability", "hls"),
                 }
                 dedupe_key = result["url"].lower()
                 previous = accepted_by_url.get(dedupe_key)
                 if previous is None or candidate_entry["score"] > previous["score"]:
                     accepted_by_url[dedupe_key] = candidate_entry
 
-            # Record evaluations; never auto-activate pending candidates without explicit user action
-            # except keeping lifecycle safe when read failures happen.
+                prev_ch = best_by_channel.get(source)
+                if source and (prev_ch is None or candidate_entry["score"] > prev_ch["score"]):
+                    best_by_channel[source] = candidate_entry
+
+            # Record evaluations and auto-activate verified candidates that delivered working streams.
             for channel in channels:
                 if channel not in failed_channels and channel in all_channels:
                     repo.record_evaluation(channel, totals[channel], valid[channel])
+                    meta = all_channels[channel]
+                    best = best_by_channel.get(channel)
+                    if best:
+                        repo.update_availability(channel, best["availability"], stream_url=best["url"])
+                        if meta["status"] == "pending" and meta["source"] in ("auto_search", "backup", "discovered"):
+                            repo.set_status(channel, "active")
 
             transitions = repo.apply_lifecycle(exclude_identifiers=failed_channels)
             if transitions:

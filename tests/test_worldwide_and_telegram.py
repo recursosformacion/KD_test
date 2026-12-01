@@ -243,6 +243,7 @@ class WorldwideAndTelegramTests(unittest.TestCase):
         }
         with_regional = parse_spanish_national_channels(tdt_payload, include_regional=True)
         self.assertEqual({c["region"] for c in with_regional}, {"Nacional", "Cataluña"})
+        self.assertEqual({c["group"] for c in with_regional}, {"TDT - Nacional", "TDT - Cataluña"})
 
         m3u_sample = (
             '#EXTM3U\n'

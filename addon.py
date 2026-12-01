@@ -83,17 +83,17 @@ def _channel_label(channel):
     return "{}{} [{}]".format(star, name, " · ".join(parts))
 
 
-# --- Main menu (4 main groups + worldwide search + favorites + update + admin) ---
+# --- Main menu (actions-first: viewing happens in Kodi TV / Radio via IPTV Simple) ---
 
 def main_menu():
-    add_item("1. " + CATEGORY_LABELS["TDT"], action_url("browse", category="TDT"), is_folder=True)
-    add_item("2. " + CATEGORY_LABELS["RADIOS"], action_url("browse", category="RADIOS"), is_folder=True)
-    add_item("3. " + CATEGORY_LABELS["FUTBOL"], action_url("browse", category="FUTBOL"), is_folder=True)
-    add_item("4. " + CATEGORY_LABELS["OTRAS"], action_url("browse", category="OTRAS"), is_folder=True)
-    add_item("Búsqueda mundial (país, idioma, temática)", action_url("world_search"), is_folder=False)
-    add_item("Favoritos", action_url("favorites"), is_folder=True)
-    add_item("Actualizar catálogo y generar M3U", action_url("scan"), is_folder=False)
-    add_item("Administración y ajustes", action_url("admin"), is_folder=True)
+    add_item("Actualizar catálogo y generar M3U (TV y Radio)", action_url("scan"), is_folder=False)
+    add_item("Explorar / añadir canales del mundo", action_url("world_search"), is_folder=False)
+    add_item("Descubrir canales nuevos en Telegram", action_url("discover"), is_folder=False)
+    add_item("Gestión de canales", action_url("channels"), is_folder=False)
+    add_item("Gestionar palabras clave de búsqueda", action_url("keywords"), is_folder=False)
+    add_item("Invitaciones privadas detectadas", action_url("invites"), is_folder=False)
+    add_item("Mostrar ubicación de la lista M3U", action_url("show"), is_folder=False)
+    add_item("Configuración del addon", action_url("settings"), is_folder=False)
     xbmcplugin.endOfDirectory(HANDLE)
 
 
@@ -112,10 +112,6 @@ def admin_menu():
 def browse_category(category, country="", region="", topic="", page=0):
     repo = repository()
     page = max(0, int(page or 0))
-
-    if category == "FUTBOL" and not country and not region and not topic and page == 0:
-        add_item("Buscar fútbol en Telegram (competiciones, equipos)", action_url("discover"), is_folder=False)
-        add_item("Explorar canales deportivos de cualquier país", action_url("explore_world", category="FUTBOL"), is_folder=False)
 
     # For TDT and RADIOS: Country -> Region -> Channels
     if category in ("TDT", "RADIOS") and not country:
@@ -192,11 +188,17 @@ def _render_channel_page(repo, category="", country="", region="", topic="", fav
         region=region or None,
         topic=topic or None,
         favorites_only=favorites_only,
+        playable_only=not favorites_only,
         limit=PAGE_SIZE + 1,
         offset=offset,
     )
     has_next = len(rows) > PAGE_SIZE
     page_rows = rows[:PAGE_SIZE]
+
+    if not page_rows and page == 0 and category == "FUTBOL":
+        add_item("No hay partidos verificados ahora — Actualizar ahora", action_url("scan"), is_folder=False)
+        xbmcplugin.endOfDirectory(HANDLE)
+        return
 
     if page > 0:
         add_item(

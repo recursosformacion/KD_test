@@ -16,7 +16,7 @@ Las compilaciones de MatchFinder generan un ZIP de Kodi que incluye Telethon y s
 1. Abre el repositorio de MatchFinder en GitHub y entra en **Actions**.
 2. Abre la ejecución más reciente del flujo **Build Kodi ZIP** que haya terminado correctamente.
 3. Descarga el artefacto `matchfinder-kodi-zip`.
-4. Extrae el artefacto descargado: dentro estará `plugin.video.matchfinder-0.8.0.zip`.
+4. Extrae el artefacto descargado: dentro estará `plugin.video.matchfinder-0.8.1.zip`.
 5. En Kodi, abre **Add-ons → Install from zip file** y selecciona ese ZIP.
 6. Si Kodi solicita permitir instalaciones desde orígenes desconocidos, habilita esa opción en los ajustes de Add-ons.
 

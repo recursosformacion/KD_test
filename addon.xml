@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.8.0" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.8.1" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.8.0: catálogo mundial (TDTChannels nacional/autonómico, IPTV-org, Radio Browser), 4 grupos consistentes, radio="true" en M3U, resolución completa de enlaces t.me (canales, mensajes, invitaciones), verificación en 5 estados y navegación jerárquica paginada.</news>
+    <news>0.8.1: carpetas regionales en M3U (TDT - Nacional, TDT - Cataluña, etc.), verificación/activación automática de canales con enlaces válidos y vista de Fútbol limpia sin menús de administración.</news>
   </extension>
 </addon>

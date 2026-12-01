@@ -413,6 +413,7 @@ class ChannelRepository:
         topic=None,
         query=None,
         favorites_only=False,
+        playable_only=False,
         status=None,
         source_type=None,
         limit=50,
@@ -438,6 +439,8 @@ class ChannelRepository:
             args.append(topic.strip())
         if favorites_only:
             clauses.append("is_favorite = 1")
+        if playable_only:
+            clauses.append("stream_url != ''")
         if status:
             if status not in STATUSES:
                 raise ValueError("Estado de canal desconocido: {}".format(status))
