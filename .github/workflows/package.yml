@@ -33,6 +33,7 @@ jobs:
             --exclude ".github/" \
             --exclude "package/" \
             --exclude "dist/" \
+            --exclude "pruebas/" \
             --exclude "build_zip.py" \
             ./ package/plugin.video.matchfinder/
 

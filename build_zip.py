@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
 ADDON_ID = "plugin.video.matchfinder"
-EXCLUDE = {".git", ".github", "tests", "package", "dist", "__pycache__",
+EXCLUDE = {".git", ".github", "tests", "package", "dist", "pruebas", "__pycache__",
            ".pytest_cache", "build_zip.py"}
 
 version = ET.parse(ROOT / "addon.xml").getroot().attrib["version"]
