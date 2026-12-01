@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""SQLite repository for the user-managed Telegram channel catalogue and keyword sets."""
+"""SQLite repository for the worldwide channel catalogue, keyword sets and invites."""
 import json
 import os
 import sqlite3
@@ -7,7 +7,18 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
+from resources.lib.classifier import CATEGORIES, normalize_category
+
 STATUSES = ("pending", "active", "suspect", "archived")
+SOURCE_TYPES = ("manual", "telegram", "official", "directory")
+AVAILABILITY_STATES = (
+    "unknown",
+    "direct_stream",
+    "hls",
+    "web_platform",
+    "unavailable",
+    "invalid_html",
+)
 
 BUILTIN_KEYWORD_SETS = (
     ("Español", (
@@ -49,6 +60,25 @@ BUILTIN_KEYWORD_SETS = (
     )),
 )
 
+# Columns added to `channels` in v0.5+ and v0.8+ (migrated idempotently).
+CHANNEL_MIGRATION_COLUMNS = (
+    ("subscribers", "INTEGER NOT NULL DEFAULT 0"),
+    ("country", "TEXT NOT NULL DEFAULT ''"),
+    ("region", "TEXT NOT NULL DEFAULT ''"),
+    ("language", "TEXT NOT NULL DEFAULT ''"),
+    ("category", "TEXT NOT NULL DEFAULT 'OTRAS'"),
+    ("topic", "TEXT NOT NULL DEFAULT ''"),
+    ("source_type", "TEXT NOT NULL DEFAULT 'telegram'"),
+    ("stream_url", "TEXT NOT NULL DEFAULT ''"),
+    ("tvg_id", "TEXT NOT NULL DEFAULT ''"),
+    ("tvg_logo", "TEXT NOT NULL DEFAULT ''"),
+    ("is_radio", "INTEGER NOT NULL DEFAULT 0"),
+    ("is_favorite", "INTEGER NOT NULL DEFAULT 0"),
+    ("availability", "TEXT NOT NULL DEFAULT 'unknown'"),
+    ("discovery_depth", "INTEGER NOT NULL DEFAULT 0"),
+    ("category_locked", "INTEGER NOT NULL DEFAULT 0"),
+)
+
 
 def _utc_now():
     return datetime.now(timezone.utc)
@@ -79,7 +109,7 @@ def _dedupe_keywords(keywords):
 
 
 def normalize_channel(identifier):
-    """Normalize @usernames, numeric IDs and public t.me links."""
+    """Normalize @usernames, numeric IDs, public t.me links and catalog IDs."""
     value = (identifier or "").strip()
     if not value:
         raise ValueError("El identificador del canal no puede estar vacío.")
@@ -88,7 +118,13 @@ def normalize_channel(identifier):
         hosts = ("t.me", "www.t.me", "telegram.me", "www.telegram.me")
         if parts.scheme not in ("http", "https") or parts.netloc.lower() not in hosts:
             raise ValueError("Solo se admiten identificadores o enlaces públicos t.me.")
-        value = parts.path.strip("/").split("/")[0]
+        segments = [seg for seg in parts.path.strip("/").split("/") if seg]
+        if not segments:
+            raise ValueError("Identificador de canal no válido.")
+        if segments[0].lower() == "s" and len(segments) >= 2:
+            value = segments[1]
+        else:
+            value = segments[0]
     value = value.lstrip("@").strip()
     if not value or any(ch.isspace() for ch in value):
         raise ValueError("Identificador de canal no válido.")
@@ -96,7 +132,7 @@ def normalize_channel(identifier):
 
 
 class ChannelRepository:
-    """Small SQLite data layer; lifecycle transitions never delete rows."""
+    """Local SQLite persistence for channels, evaluations, keyword sets and invites."""
     def __init__(self, database_path):
         self.database_path = database_path
         parent = os.path.dirname(os.path.abspath(database_path))
@@ -106,11 +142,7 @@ class ChannelRepository:
 
     @contextmanager
     def _connect(self):
-        """Open a connection, commit/rollback the transaction and always close it.
-
-        sqlite3's own context manager only handles the transaction and leaves
-        the connection open, which keeps the database file locked on Windows.
-        """
+        """Open a connection, commit/rollback the transaction and always close it."""
         db = sqlite3.connect(self.database_path, timeout=15)
         try:
             db.execute("PRAGMA foreign_keys = ON")
@@ -130,6 +162,20 @@ class ChannelRepository:
                     source TEXT NOT NULL DEFAULT 'manual',
                     status TEXT NOT NULL DEFAULT 'active',
                     subscribers INTEGER NOT NULL DEFAULT 0,
+                    country TEXT NOT NULL DEFAULT '',
+                    region TEXT NOT NULL DEFAULT '',
+                    language TEXT NOT NULL DEFAULT '',
+                    category TEXT NOT NULL DEFAULT 'OTRAS',
+                    topic TEXT NOT NULL DEFAULT '',
+                    source_type TEXT NOT NULL DEFAULT 'telegram',
+                    stream_url TEXT NOT NULL DEFAULT '',
+                    tvg_id TEXT NOT NULL DEFAULT '',
+                    tvg_logo TEXT NOT NULL DEFAULT '',
+                    is_radio INTEGER NOT NULL DEFAULT 0,
+                    is_favorite INTEGER NOT NULL DEFAULT 0,
+                    availability TEXT NOT NULL DEFAULT 'unknown',
+                    discovery_depth INTEGER NOT NULL DEFAULT 0,
+                    category_locked INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     last_checked_at TEXT,
@@ -144,15 +190,17 @@ class ChannelRepository:
                     CHECK(last_valid_links <= last_total_links)
                 )
             """)
-            # Migrate existing databases created before the subscribers column existed.
-            columns = {
+            existing_columns = {
                 row["name"]
                 for row in db.execute("PRAGMA table_info(channels)").fetchall()
             }
-            if "subscribers" not in columns:
-                db.execute("ALTER TABLE channels ADD COLUMN subscribers INTEGER NOT NULL DEFAULT 0")
+            for col_name, col_def in CHANNEL_MIGRATION_COLUMNS:
+                if col_name not in existing_columns:
+                    db.execute("ALTER TABLE channels ADD COLUMN {} {}".format(col_name, col_def))
 
             db.execute("CREATE INDEX IF NOT EXISTS idx_channels_status ON channels(status)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_channels_category ON channels(category, country, region)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_channels_favorite ON channels(is_favorite)")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS channel_evaluations (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -183,9 +231,28 @@ class ChannelRepository:
                     VALUES (?, ?, 1, 1, ?, ?)
                 """, (name, json.dumps(list(keywords), ensure_ascii=False), now, now))
 
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS telegram_invites (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    invite_hash TEXT NOT NULL UNIQUE,
+                    url TEXT NOT NULL,
+                    source_channel TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'pending_user',
+                    discovered_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    CHECK(status IN ('pending_user', 'dismissed'))
+                )
+            """)
+
     @staticmethod
     def _row(row):
-        return dict(row) if row is not None else None
+        if row is None:
+            return None
+        data = dict(row)
+        for bool_field in ("is_radio", "is_favorite", "category_locked"):
+            if bool_field in data:
+                data[bool_field] = bool(data[bool_field])
+        return data
 
     @staticmethod
     def _keyword_set_row(row):
@@ -201,28 +268,128 @@ class ChannelRepository:
         data["enabled"] = bool(data["enabled"])
         return data
 
-    def add_channel(self, identifier, display_name="", source="manual", subscribers=0):
-        """Add or update a channel explicitly selected by the user (never duplicates)."""
-        return self._upsert(identifier, display_name, source, "active", subscribers=subscribers)
+    def add_channel(self, identifier, display_name="", source="manual", subscribers=0, **meta):
+        """Add or update an active channel explicitly selected by the user."""
+        source_type = meta.pop("source_type", "manual" if source == "manual" else "telegram")
+        return self._upsert(
+            identifier, display_name, source, "active",
+            subscribers=subscribers, source_type=source_type, **meta
+        )
 
-    def add_candidate(self, identifier, display_name="", source="user", subscribers=0):
+    def add_candidate(self, identifier, display_name="", source="user", subscribers=0, **meta):
         """Queue or update a candidate for evaluation without activating it."""
-        return self._upsert(identifier, display_name, source, "pending", subscribers=subscribers)
+        source_type = meta.pop("source_type", "telegram")
+        return self._upsert(
+            identifier, display_name, source, "pending",
+            subscribers=subscribers, source_type=source_type, **meta
+        )
 
-    def _upsert(self, identifier, display_name, source, status, subscribers=0):
+    def upsert_catalog_channel(self, item):
+        """Insert or update a catalog channel (TDT, radio, directory, official)."""
+        return self._upsert(
+            identifier=item["identifier"],
+            display_name=item.get("display_name") or item.get("title") or "",
+            source=item.get("source") or "directory",
+            status=item.get("status") or "active",
+            subscribers=item.get("subscribers", 0),
+            country=item.get("country", ""),
+            region=item.get("region", ""),
+            language=item.get("language", ""),
+            category=item.get("category", "OTRAS"),
+            topic=item.get("topic", ""),
+            source_type=item.get("source_type", "official"),
+            stream_url=item.get("stream_url") or item.get("url") or "",
+            tvg_id=item.get("tvg_id", ""),
+            tvg_logo=item.get("tvg_logo", ""),
+            is_radio=item.get("is_radio", False),
+            availability=item.get("availability", "unknown"),
+            discovery_depth=item.get("discovery_depth", 0),
+        )
+
+    def _upsert(
+        self,
+        identifier,
+        display_name,
+        source,
+        status,
+        subscribers=0,
+        country="",
+        region="",
+        language="",
+        category="",
+        topic="",
+        source_type="telegram",
+        stream_url="",
+        tvg_id="",
+        tvg_logo="",
+        is_radio=False,
+        availability="unknown",
+        discovery_depth=0,
+    ):
         key, now = normalize_channel(identifier), _iso()
         subs = max(0, int(subscribers or 0))
+        cat = normalize_category(category) if category else "OTRAS"
+        stype = source_type if source_type in SOURCE_TYPES else "telegram"
+        avail = availability if availability in AVAILABILITY_STATES else "unknown"
+        depth = max(0, int(discovery_depth or 0))
+        radio_flag = 1 if (is_radio or cat == "RADIOS") else 0
+
         with self._connect() as db:
             db.execute("""
-                INSERT INTO channels(identifier, display_name, source, status, subscribers, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO channels(
+                    identifier, display_name, source, status, subscribers,
+                    country, region, language, category, topic, source_type,
+                    stream_url, tvg_id, tvg_logo, is_radio, availability,
+                    discovery_depth, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(identifier) DO UPDATE SET
                     display_name = CASE WHEN excluded.display_name != '' THEN excluded.display_name ELSE channels.display_name END,
                     subscribers = CASE WHEN excluded.subscribers > 0 THEN excluded.subscribers ELSE channels.subscribers END,
+                    country = CASE WHEN excluded.country != '' THEN excluded.country ELSE channels.country END,
+                    region = CASE WHEN excluded.region != '' THEN excluded.region ELSE channels.region END,
+                    language = CASE WHEN excluded.language != '' THEN excluded.language ELSE channels.language END,
+                    category = CASE WHEN channels.category_locked = 1 THEN channels.category
+                                    WHEN ? != '' THEN excluded.category
+                                    ELSE channels.category END,
+                    topic = CASE WHEN channels.category_locked = 1 THEN channels.topic
+                                 WHEN excluded.topic != '' THEN excluded.topic
+                                 ELSE channels.topic END,
+                    stream_url = CASE WHEN excluded.stream_url != '' THEN excluded.stream_url ELSE channels.stream_url END,
+                    tvg_id = CASE WHEN excluded.tvg_id != '' THEN excluded.tvg_id ELSE channels.tvg_id END,
+                    tvg_logo = CASE WHEN excluded.tvg_logo != '' THEN excluded.tvg_logo ELSE channels.tvg_logo END,
+                    is_radio = CASE WHEN excluded.is_radio = 1 THEN 1 ELSE channels.is_radio END,
+                    availability = CASE WHEN excluded.availability != 'unknown' THEN excluded.availability ELSE channels.availability END,
                     updated_at = excluded.updated_at,
                     status = CASE WHEN excluded.status = 'active' THEN 'active' ELSE channels.status END,
                     archived_at = CASE WHEN excluded.status = 'active' THEN NULL ELSE channels.archived_at END
-            """, (key, (display_name or "").strip(), (source or "manual").strip(), status, subs, now, now))
+            """, (
+                key,
+                (display_name or "").strip(),
+                (source or "manual").strip(),
+                status,
+                subs,
+                (country or "").strip(),
+                (region or "").strip(),
+                (language or "").strip(),
+                cat,
+                (topic or "").strip(),
+                stype,
+                (stream_url or "").strip(),
+                (tvg_id or "").strip(),
+                (tvg_logo or "").strip(),
+                radio_flag,
+                avail,
+                depth,
+                now,
+                now,
+                (category or "").strip(),
+            ))
+            return self._row(db.execute("SELECT * FROM channels WHERE identifier = ?", (key,)).fetchone())
+
+    def get_channel(self, identifier):
+        key = normalize_channel(identifier)
+        with self._connect() as db:
             return self._row(db.execute("SELECT * FROM channels WHERE identifier = ?", (key,)).fetchone())
 
     def list_channels(self, status=None):
@@ -236,6 +403,146 @@ class ChannelRepository:
                 args = (status,)
             rows = db.execute(query + " ORDER BY status, identifier", args).fetchall()
             return [self._row(row) for row in rows]
+
+    def query_channels(
+        self,
+        category=None,
+        country=None,
+        region=None,
+        language=None,
+        topic=None,
+        query=None,
+        favorites_only=False,
+        status=None,
+        source_type=None,
+        limit=50,
+        offset=0,
+    ):
+        """Filtered, paginated channel lookup for hierarchical Kodi navigation."""
+        clauses = []
+        args = []
+        if category:
+            clauses.append("category = ?")
+            args.append(normalize_category(category))
+        if country:
+            clauses.append("LOWER(country) = LOWER(?)")
+            args.append(country.strip())
+        if region is not None and region != "":
+            clauses.append("LOWER(region) = LOWER(?)")
+            args.append(region.strip())
+        if language:
+            clauses.append("LOWER(language) LIKE LOWER(?)")
+            args.append("%{}%".format(language.strip()))
+        if topic:
+            clauses.append("LOWER(topic) = LOWER(?)")
+            args.append(topic.strip())
+        if favorites_only:
+            clauses.append("is_favorite = 1")
+        if status:
+            if status not in STATUSES:
+                raise ValueError("Estado de canal desconocido: {}".format(status))
+            clauses.append("status = ?")
+            args.append(status)
+        if source_type:
+            clauses.append("source_type = ?")
+            args.append(source_type)
+        if query:
+            like = "%{}%".format(query.strip())
+            clauses.append(
+                "(LOWER(display_name) LIKE LOWER(?) OR LOWER(identifier) LIKE LOWER(?) "
+                "OR LOWER(topic) LIKE LOWER(?) OR LOWER(country) LIKE LOWER(?) "
+                "OR LOWER(region) LIKE LOWER(?))"
+            )
+            args.extend([like, like, like, like, like])
+
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        lim = max(1, min(int(limit), 500))
+        off = max(0, int(offset))
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT * FROM channels" + where +
+                " ORDER BY is_favorite DESC, CASE availability WHEN 'hls' THEN 0 WHEN 'direct_stream' THEN 1 WHEN 'unknown' THEN 2 ELSE 3 END, display_name COLLATE NOCASE, identifier"
+                " LIMIT ? OFFSET ?",
+                args + [lim, off],
+            ).fetchall()
+            return [self._row(row) for row in rows]
+
+    def list_facets(self, field, category=None, country=None, status=None):
+        """Return distinct (value, count) pairs for hierarchical browsing."""
+        allowed = {"country", "region", "language", "topic", "category"}
+        if field not in allowed:
+            raise ValueError("Campo de faceta no válido: {}".format(field))
+        clauses = ["{} != ''".format(field)]
+        args = []
+        if category:
+            clauses.append("category = ?")
+            args.append(normalize_category(category))
+        if country:
+            clauses.append("LOWER(country) = LOWER(?)")
+            args.append(country.strip())
+        if status:
+            clauses.append("status = ?")
+            args.append(status)
+        where = " WHERE " + " AND ".join(clauses)
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT {f} AS value, COUNT(*) AS count FROM channels{w} "
+                "GROUP BY {f} ORDER BY count DESC, {f} COLLATE NOCASE".format(f=field, w=where),
+                args,
+            ).fetchall()
+            return [{"value": row["value"], "count": row["count"]} for row in rows]
+
+    def set_category(self, identifier, category, topic=None, lock=True):
+        """Manually assign a channel category (locked so auto-classification respects it)."""
+        key = normalize_channel(identifier)
+        cat = normalize_category(category)
+        now = _iso()
+        radio_flag = 1 if cat == "RADIOS" else 0
+        with self._connect() as db:
+            if topic is not None:
+                cursor = db.execute(
+                    "UPDATE channels SET category = ?, topic = ?, is_radio = ?, category_locked = ?, updated_at = ? WHERE identifier = ?",
+                    (cat, (topic or "").strip(), radio_flag, 1 if lock else 0, now, key),
+                )
+            else:
+                cursor = db.execute(
+                    "UPDATE channels SET category = ?, is_radio = ?, category_locked = ?, updated_at = ? WHERE identifier = ?",
+                    (cat, radio_flag, 1 if lock else 0, now, key),
+                )
+            if not cursor.rowcount:
+                raise KeyError("Canal no registrado: {}".format(key))
+            return self._row(db.execute("SELECT * FROM channels WHERE identifier = ?", (key,)).fetchone())
+
+    def set_favorite(self, identifier, is_favorite):
+        key, now = normalize_channel(identifier), _iso()
+        with self._connect() as db:
+            cursor = db.execute(
+                "UPDATE channels SET is_favorite = ?, updated_at = ? WHERE identifier = ?",
+                (1 if is_favorite else 0, now, key),
+            )
+            if not cursor.rowcount:
+                raise KeyError("Canal no registrado: {}".format(key))
+            return self._row(db.execute("SELECT * FROM channels WHERE identifier = ?", (key,)).fetchone())
+
+    def update_availability(self, identifier, availability, stream_url=None):
+        """Record stream availability without deleting or archiving on temporary errors."""
+        if availability not in AVAILABILITY_STATES:
+            raise ValueError("Estado de disponibilidad desconocido: {}".format(availability))
+        key, now = normalize_channel(identifier), _iso()
+        with self._connect() as db:
+            if stream_url:
+                cursor = db.execute(
+                    "UPDATE channels SET availability = ?, stream_url = ?, last_checked_at = ?, updated_at = ? WHERE identifier = ?",
+                    (availability, stream_url.strip(), now, now, key),
+                )
+            else:
+                cursor = db.execute(
+                    "UPDATE channels SET availability = ?, last_checked_at = ?, updated_at = ? WHERE identifier = ?",
+                    (availability, now, now, key),
+                )
+            if not cursor.rowcount:
+                raise KeyError("Canal no registrado: {}".format(key))
+            return self._row(db.execute("SELECT * FROM channels WHERE identifier = ?", (key,)).fetchone())
 
     def record_evaluation(self, identifier, total_links, valid_links, checked_at=None):
         total_links, valid_links = int(total_links), int(valid_links)
@@ -323,6 +630,44 @@ class ChannelRepository:
         key = normalize_channel(identifier)
         with self._connect() as db:
             cursor = db.execute("DELETE FROM channels WHERE identifier = ?", (key,))
+            return cursor.rowcount > 0
+
+    # --- Private Telegram invitations (never auto-joined) ---
+
+    def record_invite(self, invite_hash, url, source_channel=""):
+        clean_hash = (invite_hash or "").strip()
+        if not clean_hash:
+            raise ValueError("Hash de invitación vacío.")
+        now = _iso()
+        with self._connect() as db:
+            db.execute("""
+                INSERT INTO telegram_invites(invite_hash, url, source_channel, status, discovered_at, updated_at)
+                VALUES (?, ?, ?, 'pending_user', ?, ?)
+                ON CONFLICT(invite_hash) DO UPDATE SET
+                    url = excluded.url,
+                    source_channel = CASE WHEN excluded.source_channel != '' THEN excluded.source_channel ELSE telegram_invites.source_channel END,
+                    updated_at = excluded.updated_at
+            """, (clean_hash, (url or "").strip(), (source_channel or "").strip(), now, now))
+            return dict(db.execute("SELECT * FROM telegram_invites WHERE invite_hash = ?", (clean_hash,)).fetchone())
+
+    def list_invites(self, status="pending_user"):
+        with self._connect() as db:
+            if status:
+                rows = db.execute(
+                    "SELECT * FROM telegram_invites WHERE status = ? ORDER BY discovered_at DESC",
+                    (status,),
+                ).fetchall()
+            else:
+                rows = db.execute("SELECT * FROM telegram_invites ORDER BY discovered_at DESC").fetchall()
+            return [dict(row) for row in rows]
+
+    def dismiss_invite(self, invite_hash):
+        now = _iso()
+        with self._connect() as db:
+            cursor = db.execute(
+                "UPDATE telegram_invites SET status = 'dismissed', updated_at = ? WHERE invite_hash = ?",
+                (now, (invite_hash or "").strip()),
+            )
             return cursor.rowcount > 0
 
     # --- Keyword sets (built-in presets + user-named custom sets) ---

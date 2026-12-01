@@ -1,30 +1,29 @@
 # MatchFinder para Kodi
 
-Addon privado de Kodi para recopilar y verificar enlaces HTTP/HTTPS publicados en fuentes de Telegram que el usuario haya configurado, y generar una lista M3U local para IPTV Simple Client.
+Addon de Kodi con catálogo mundial de televisión, radio, fútbol y otras cadenas, verificación de emisiones y descubrimiento controlado en Telegram, con generación de lista M3U para IPTV Simple Client.
 
-## Objetivo de la primera versión
+## Organización principal (4 grupos)
 
-- Kodi 20 (Nexus) y Kodi 21 (Omega), Python 3.
-- Lectura del historial reciente de Telegram mediante Telethon.
-- Catálogo local de canales SQLite, con altas manuales, candidatos pendientes e historial de evaluaciones.
-- Extracción de enlaces del texto, entidades de texto y botones URL.
-- Comprobación HTTP y detección de manifiestos HLS.
-- Generación de M3U local.
+1. **TDT nacionales y autonómicos (`TDT`)**: canales terrestres y equivalentes en abierto organizados por país y región (en España incluye nacionales, autonómicas y locales desde TDTChannels; resto del mundo mediante IPTV-org).
+2. **Radios (`RADIOS`)**: grupo independiente con `radio="true"` en M3U para que Kodi lo separe de TV, organizado por país y región (TDTChannels + Radio Browser mundial).
+3. **Fútbol (`FUTBOL`)**: fuentes y canales clasificados con señales multilingües de fútbol (competiciones, equipos, idiomas) con corrección manual de categoría y ranking de calidad.
+4. **Otras cadenas (`OTRAS`)**: noticias, cultura, música, documentales, infantil, religión, temáticos e internacionales navegables por país, idioma y temática.
+
+## Resolución de enlaces Telegram y verificación
+
+- Distingue canales públicos (`t.me/usuario`, `t.me/s/usuario`, `@usuario`), enlaces a mensajes (`t.me/usuario/123`, `t.me/c/...`), invitaciones privadas (`t.me/+HASH`, `t.me/joinchat/HASH` — registradas aparte sin entrar automáticamente) y otros enlaces no canal.
+- Extrae URLs de texto, botones, `reply_markup`, entidades y `media.webpage.url`.
+- Clasifica cada comprobación de emisión en 5 estados: `hls`, `direct_stream`, `web_platform`, `unavailable` e `invalid_html`.
+- Compatible con Kodi 20/21 (Omega) en Windows y Raspberry Pi (incluye protección contra `_asyncio.pyd` en sub-intérpretes de Python 3.8).
 
 ## Estructura
 
-- addon.py: interfaz y coordinación Kodi.
-- resources/lib/: Telegram, extracción, comprobación, M3U y persistencia.
-- resources/settings.xml: configuración del addon.
-- docs/INSTALL.md: instalación y configuración.
-- docs/ARCHITECTURE.md: diseño y seguridad.
-- docs/CHANNEL_CATALOG.md: modelo del catálogo de canales.
-- tests/: pruebas unitarias.
-
-## Instalación
-
-La instalación y el requisito de Telethon están descritos en docs/INSTALL.md. La compatibilidad de instalación de dependencias depende de la distribución y de cómo se haya instalado Kodi.
-
-## Seguridad y uso
-
-El usuario administra los canales que incorpora. El addon no incluye credenciales ni consulta directorios externos por defecto. No elude DRM, autenticación, restricciones geográficas ni controles de acceso.
+- `addon.py`: navegación jerárquica paginada, búsqueda mundial, favoritos y administración.
+- `service.py`: servicio de actualización automática al arrancar Kodi.
+- `resources/lib/catalog_sources.py`: proveedores extensibles mundiales (IPTV-org, Radio Browser).
+- `resources/lib/national_tv.py`: TDT nacional/autonómica y radios (TDTChannels).
+- `resources/lib/classifier.py`: clasificación en 4 grupos y expansión multilingüe.
+- `resources/lib/link_extractor.py`, `telegram_client.py`, `scanner.py`: resolución `t.me` y escaneo acotado.
+- `resources/lib/quality_checker.py`, `m3u_writer.py`: verificación de emisiones y M3U.
+- `resources/lib/storage/channel_repository.py`: persistencia SQLite con migración automática.
+- `tests/`: pruebas unitarias (`python -m unittest discover -s tests -v`).

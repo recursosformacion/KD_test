@@ -35,6 +35,8 @@ def write_m3u(path, entries):
                 tvg_logo = _clean_attr(entry.get("tvg_logo"))
                 if tvg_logo:
                     attr_parts.append('tvg-logo="{}"'.format(tvg_logo))
+                if entry.get("is_radio"):
+                    attr_parts.append('radio="true"')
                 group = _clean_attr(entry.get("group"))
                 if group:
                     attr_parts.append('group-title="{}"'.format(group))

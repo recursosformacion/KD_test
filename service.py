@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Kodi startup service for automatic channel discovery and M3U generation."""
+"""Kodi startup service for automatic catalogue update and M3U generation."""
 import os
 import sys
 
@@ -38,7 +38,7 @@ def run_startup_scan():
         log("Arranque automático omitido: inicia sesión una vez desde el addon.")
         return
 
-    log("Iniciando búsqueda automática de canales al arrancar Kodi…")
+    log("Iniciando actualización automática del catálogo al arrancar Kodi…")
     try:
         repo = ChannelRepository(config["channel_db_path"])
         summary = run_scan(
@@ -52,12 +52,13 @@ def run_startup_scan():
             return
         national = summary.get("national") or []
         radios = summary.get("radios") or []
-        accepted = summary.get("accepted") or []
-        if national or radios or accepted:
+        futbol = summary.get("futbol") or []
+        otras = summary.get("otras") or []
+        if national or radios or futbol or otras:
             xbmcgui.Dialog().notification(
                 "MatchFinder",
-                "M3U lista: {} TDT + {} RADIOS + {} FUTBOL.".format(
-                    len(national), len(radios), len(accepted)
+                "M3U lista: {} TDT + {} RADIOS + {} FUTBOL + {} OTRAS.".format(
+                    len(national), len(radios), len(futbol), len(otras)
                 ),
                 xbmcgui.NOTIFICATION_INFO,
                 5000,

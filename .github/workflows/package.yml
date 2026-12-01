@@ -7,6 +7,7 @@ on:
     paths:
       - "addon.xml"
       - "addon.py"
+      - "service.py"
       - "resources/**"
       - "docs/INSTALL.md"
       - ".github/workflows/package.yml"
@@ -31,6 +32,8 @@ jobs:
             --exclude "tests/" \
             --exclude ".github/" \
             --exclude "package/" \
+            --exclude "dist/" \
+            --exclude "build_zip.py" \
             ./ package/plugin.video.matchfinder/
 
       - name: Vendor Telethon and pure-Python dependencies
@@ -48,8 +51,9 @@ jobs:
           root = pathlib.Path("package/plugin.video.matchfinder")
           manifest = ET.parse(root / "addon.xml").getroot()
           assert manifest.attrib["id"] == "plugin.video.matchfinder"
-          assert manifest.attrib["version"] == "0.7.1"
+          assert manifest.attrib["version"] == "0.8.0"
           assert (root / "addon.py").is_file()
+          assert (root / "service.py").is_file()
           assert (root / "resources/lib/vendor/telethon").is_dir()
           for dependency in ("pyaes", "rsa", "pyasn1"):
               assert any((root / "resources/lib/vendor").glob(dependency + "*")), dependency
@@ -63,7 +67,7 @@ jobs:
           from zipfile import ZIP_DEFLATED, ZipFile
 
           source = Path("package")
-          output = Path("dist/plugin.video.matchfinder-0.7.1.zip")
+          output = Path("dist/plugin.video.matchfinder-0.8.0.zip")
           output.parent.mkdir(parents=True, exist_ok=True)
           with ZipFile(output, "w", ZIP_DEFLATED) as archive:
               for path in sorted(source.rglob("*")):
@@ -73,6 +77,7 @@ jobs:
               names = set(archive.namelist())
               assert "plugin.video.matchfinder/addon.xml" in names
               assert "plugin.video.matchfinder/addon.py" in names
+              assert "plugin.video.matchfinder/service.py" in names
               assert "plugin.video.matchfinder/resources/lib/vendor/telethon/__init__.py" in names
               assert not any(name.startswith("KD_test-") for name in names)
           print(f"Created and verified {output} ({output.stat().st_size} bytes)")
@@ -81,6 +86,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: matchfinder-kodi-zip
-          path: dist/plugin.video.matchfinder-0.7.1.zip
+          path: dist/plugin.video.matchfinder-0.8.0.zip
           if-no-files-found: error
           retention-days: 30

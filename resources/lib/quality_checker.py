@@ -1,16 +1,28 @@
 # -*- coding: utf-8 -*-
-"""Conservative HTTP/HLS availability checks and quality scoring."""
+"""Conservative HTTP/HLS availability checks, 5-state classification and scoring."""
 import ipaddress
 import re
 import socket
 import time
 from urllib.parse import urljoin, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
+
+WEB_PLATFORM_HOSTS = (
+    "youtube.com", "youtu.be", "twitch.tv", "dailymotion.com", "vimeo.com",
+    "rtve.es", "atresplayer.com", "mitele.es", "mediaset.es", "pluto.tv",
+    "rakuten.tv", "facebook.com", "instagram.com", "x.com", "twitter.com",
+    "tiktok.com", "kick.com",
+)
 
 
 class UnsafeTarget(Exception):
     pass
+
+
+def is_web_platform_url(url):
+    host = (urlsplit(url).hostname or "").lower()
+    return any(host == domain or host.endswith("." + domain) for domain in WEB_PLATFORM_HOSTS)
 
 
 def _validate_url(url):
@@ -40,7 +52,7 @@ class SafeRedirectHandler(HTTPRedirectHandler):
 
 def _request(url, timeout, method="GET", headers=None):
     _validate_url(url)
-    request_headers = {"User-Agent": "MatchFinder-Kodi/0.4", "Accept": "*/*"}
+    request_headers = {"User-Agent": "MatchFinder-Kodi/0.8", "Accept": "*/*"}
     if headers:
         request_headers.update(headers)
     request = Request(url, headers=request_headers, method=method)
@@ -83,7 +95,6 @@ def compute_quality_score(result, channel_reliability=None):
     latency_ms = int(result.get("latency_ms") or 0)
     is_hls = bool(result.get("is_hls"))
 
-    # Resolution / bitrate component (0-60)
     if height >= 1080 or bitrate_kbps >= 4500:
         media_score = 60
     elif height >= 720 or bitrate_kbps >= 2200:
@@ -97,7 +108,6 @@ def compute_quality_score(result, channel_reliability=None):
     else:
         media_score = 20
 
-    # Response latency component (0-20)
     if latency_ms <= 0:
         latency_score = 10
     elif latency_ms <= 350:
@@ -109,7 +119,6 @@ def compute_quality_score(result, channel_reliability=None):
     else:
         latency_score = 5
 
-    # Channel historical reliability component (0-20)
     if channel_reliability is None:
         reliability_score = 10
     else:
@@ -118,10 +127,28 @@ def compute_quality_score(result, channel_reliability=None):
     return min(100, media_score + latency_score + reliability_score)
 
 
+def _classify_error(exc, url):
+    if isinstance(exc, UnsafeTarget):
+        return "invalid_html"
+    if isinstance(exc, HTTPError):
+        if exc.code in (400, 404, 410):
+            return "web_platform" if is_web_platform_url(url) else "invalid_html"
+        return "unavailable"
+    return "unavailable"
+
+
 def check_stream(url, timeout=10):
+    """Check URL playability and classify into one of 5 availability states:
+      - 'hls': valid HLS manifest
+      - 'direct_stream': direct playable media stream
+      - 'web_platform': official web platform without direct stream
+      - 'unavailable': temporarily unreachable / server error / rate-limited
+      - 'invalid_html': invalid URL, unsafe target, or HTML page
+    """
     started = time.monotonic()
     result = {
         "ok": False,
+        "availability": "unavailable",
         "url": url,
         "quality": "",
         "title": "",
@@ -138,11 +165,10 @@ def check_stream(url, timeout=10):
         content_type = response.headers.get("Content-Type", "").lower().split(";", 1)[0].strip()
         response.close()
         if status >= 400:
-            raise URLError("HTTP {}".format(status))
+            raise HTTPError(final_url, status, "HTTP {}".format(status), None, None)
         hls_hint = (".m3u8" in urlsplit(final_url).path.lower() or
                     "mpegurl" in content_type)
         body = b""
-        # Text/plain and unknown types may be HLS manifests; inspect a small prefix.
         if hls_hint or content_type in ("", "text/plain"):
             response = _request(final_url, timeout, "GET", {"Range": "bytes=0-65535"})
             status = getattr(response, "status", 200)
@@ -151,7 +177,7 @@ def check_stream(url, timeout=10):
             body = response.read(65536)
             response.close()
             if status >= 400:
-                raise URLError("HTTP {}".format(status))
+                raise HTTPError(final_url, status, "HTTP {}".format(status), None, None)
     except Exception:
         try:
             response = _request(url, timeout, "GET", {"Range": "bytes=0-65535"})
@@ -161,8 +187,9 @@ def check_stream(url, timeout=10):
             body = response.read(65536)
             response.close()
             if status >= 400:
-                raise URLError("HTTP {}".format(status))
+                raise HTTPError(final_url, status, "HTTP {}".format(status), None, None)
         except Exception as exc:
+            result["availability"] = _classify_error(exc, url)
             result["error"] = str(exc)
             return result
 
@@ -178,9 +205,11 @@ def check_stream(url, timeout=10):
                 final_url = response.geturl()
                 response.close()
             except Exception as exc:
+                result["availability"] = _classify_error(exc, final_url)
                 result["error"] = str(exc)
                 return result
         if not body.lstrip().startswith(b"#EXTM3U"):
+            result["availability"] = "web_platform" if is_web_platform_url(final_url) else "invalid_html"
             result["error"] = "La respuesta no parece un manifiesto HLS."
             return result
         variant_url, label, height, bitrate_kbps = _hls_quality(body, final_url)
@@ -189,20 +218,32 @@ def check_stream(url, timeout=10):
         result["height"] = height
         result["bitrate_kbps"] = bitrate_kbps
         result["is_hls"] = True
+        result["availability"] = "hls"
         result["ok"] = True
         result["score"] = compute_quality_score(result)
         return result
 
-    if content_type.startswith("video/") or content_type.startswith("audio/") or content_type == "application/octet-stream":
+    if (
+        content_type.startswith("video/")
+        or content_type.startswith("audio/")
+        or content_type in ("application/octet-stream", "application/dash+xml")
+    ):
         result["quality"] = content_type or "HTTP multimedia"
+        result["availability"] = "direct_stream"
         result["ok"] = True
         result["score"] = compute_quality_score(result)
         return result
 
-    if content_type in ("text/html", "application/xhtml+xml"):
+    if is_web_platform_url(final_url):
+        result["availability"] = "web_platform"
+        result["error"] = "Plataforma web oficial sin flujo multimedia directo."
+    elif content_type in ("text/html", "application/xhtml+xml"):
+        result["availability"] = "invalid_html"
         result["error"] = "El servidor ha devuelto una página HTML, no un flujo multimedia."
     elif content_type:
+        result["availability"] = "invalid_html"
         result["error"] = "Tipo de contenido no multimedia: {}".format(content_type)
     else:
+        result["availability"] = "invalid_html"
         result["error"] = "El servidor no ha identificado el tipo de contenido."
     return result

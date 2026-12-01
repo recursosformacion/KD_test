@@ -41,11 +41,15 @@ msgid "Message lookback window (hours)"
 msgstr ""
 
 msgctxt "#30014"
-msgid "Include Spanish national TV channels first"
+msgid "Include national DTT TV channels"
 msgstr ""
 
 msgctxt "#30015"
-msgid "Include Spanish national radio stations"
+msgid "Include radio stations"
+msgstr ""
+
+msgctxt "#30016"
+msgid "Include regional / local DTT channels"
 msgstr ""
 
 msgctxt "#30020"
@@ -53,7 +57,7 @@ msgid "Discovery"
 msgstr ""
 
 msgctxt "#30021"
-msgid "Search keywords (comma-separated)"
+msgid "Extra search keywords (comma-separated)"
 msgstr ""
 
 msgctxt "#30022"
@@ -66,4 +70,16 @@ msgstr ""
 
 msgctxt "#30024"
 msgid "Minimum channel subscribers"
+msgstr ""
+
+msgctxt "#30025"
+msgid "Max channels per scan"
+msgstr ""
+
+msgctxt "#30026"
+msgid "Max t.me discovery depth"
+msgstr ""
+
+msgctxt "#30027"
+msgid "Max messages per channel"
 msgstr ""

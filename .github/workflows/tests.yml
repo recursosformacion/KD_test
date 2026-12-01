@@ -15,7 +15,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Compile Python sources
-        run: python -m compileall -q addon.py resources tests
+        run: python -m compileall -q addon.py service.py resources tests
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Validate XML

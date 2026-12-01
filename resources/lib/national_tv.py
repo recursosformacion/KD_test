@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Fetch legal free-to-air Spanish national DTT TV and Radio channels from TDTChannels."""
+"""Fetch legal free-to-air DTT TV and Radio channels from TDTChannels (national + regional)."""
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 from urllib.request import Request, urlopen
 
+from resources.lib.classifier import classify_channel
 from resources.lib.utils import log
 
 TDTCHANNELS_TV_JSON = "https://www.tdtchannels.com/lists/tv.json"
@@ -25,13 +27,17 @@ TV_PLAYABLE_FORMATS = {"m3u8"}
 RADIO_PLAYABLE_FORMATS = {"aac", "mp3", "m3u8", "ogg"}
 
 
+def _stable_id(prefix, seed):
+    digest = hashlib.sha1(str(seed).encode("utf-8", "replace")).hexdigest()[:12]
+    return "{}_{}".format(prefix, digest)
+
+
 def _probe_url(url, timeout=4):
     """Return True if a stream URL responds with HTTP < 400."""
     for method in ("HEAD", "GET"):
         try:
             headers = {"User-Agent": "Kodi/21.3", "Accept": "*/*"}
             if method == "GET":
-                # Avoid pulling data from continuous audio/video streams.
                 headers["Range"] = "bytes=0-1023"
             req = Request(url, headers=headers, method=method)
             with urlopen(req, timeout=timeout) as resp:
@@ -45,7 +51,6 @@ def _probe_url(url, timeout=4):
 
 
 def _pick_working_url(candidate_urls, probe_fn=None):
-    """Return the first URL that passes probe_fn (or candidate_urls[0] if probe_fn is None)."""
     if not candidate_urls:
         return None
     if probe_fn is None:
@@ -56,48 +61,73 @@ def _pick_working_url(candidate_urls, probe_fn=None):
     return None
 
 
-def _parse_tdtchannels_payload(payload, ambits, allowed_formats, group_name, probe_fn=None):
-    """Extract playable Spanish channels from a TDTChannels JSON payload."""
-    spain = None
-    for country in payload.get("countries", []):
-        if country.get("name") == "Spain":
-            spain = country
-            break
-    if not spain:
-        return []
+def _parse_tdtchannels_payload(
+    payload,
+    ambits,
+    allowed_formats,
+    group_name,
+    is_radio=False,
+    country_filter="Spain",
+    include_regional=False,
+    probe_fn=None,
+):
+    """Extract playable channels from a TDTChannels JSON payload.
 
-    ambits_by_name = {
-        ambit.get("name"): ambit
-        for ambit in spain.get("ambits", [])
-        if ambit.get("name")
-    }
-
+    When include_regional=True, regional/autonomic ambits are included alongside
+    national ones, preserving each ambit as the channel's `region`.
+    """
     raw_items = []
-    for ambit_name in ambits:
-        ambit = ambits_by_name.get(ambit_name)
-        if not ambit:
+    for country in payload.get("countries", []):
+        country_name = (country.get("name") or "").strip()
+        if country_filter and country_name != country_filter:
             continue
-        for channel in ambit.get("channels", []):
-            name = (channel.get("name") or "").strip()
-            if not name:
+        ambits_list = country.get("ambits", [])
+        if include_regional:
+            selected_ambits = ambits_list
+        else:
+            ambits_by_name = {a.get("name"): a for a in ambits_list if a.get("name")}
+            selected_ambits = [ambits_by_name[name] for name in ambits if name in ambits_by_name]
+
+        for ambit in selected_ambits:
+            ambit_name = (ambit.get("name") or "").strip()
+            if not ambit_name or ambit_name == "Streaming":
                 continue
-            urls = []
-            seen_local = set()
-            for option in channel.get("options", []):
-                fmt = (option.get("format") or "").strip().lower()
-                url = (option.get("url") or "").strip()
-                if fmt in allowed_formats and url and url.lower() not in seen_local:
-                    seen_local.add(url.lower())
-                    urls.append(url)
-            if not urls:
-                continue
-            raw_items.append({
-                "title": name,
-                "urls": urls,
-                "group": group_name,
-                "tvg_id": (channel.get("epg_id") or "").strip(),
-                "tvg_logo": (channel.get("logo") or "").strip(),
-            })
+            is_national_ambit = ambit_name in ambits or ambit_name == "Eventuales"
+            region = "Nacional" if is_national_ambit else ambit_name
+            for channel in ambit.get("channels", []):
+                name = (channel.get("name") or "").strip()
+                if not name:
+                    continue
+                urls = []
+                seen_local = set()
+                for option in channel.get("options", []):
+                    fmt = (option.get("format") or "").strip().lower()
+                    url = (option.get("url") or "").strip()
+                    if fmt in allowed_formats and url and url.lower() not in seen_local:
+                        seen_local.add(url.lower())
+                        urls.append(url)
+                if not urls:
+                    continue
+                _, topic = classify_channel(
+                    title=name,
+                    source_group=ambit_name,
+                    is_radio=is_radio,
+                    source_type="official",
+                    is_terrestrial=not is_radio,
+                )
+                raw_items.append({
+                    "title": name,
+                    "urls": urls,
+                    "group": group_name,
+                    "category": group_name,
+                    "topic": topic,
+                    "country": country_name,
+                    "region": region,
+                    "language": "es" if country_name == "Spain" else "",
+                    "tvg_id": (channel.get("epg_id") or "").strip(),
+                    "tvg_logo": (channel.get("logo") or "").strip(),
+                    "is_radio": is_radio,
+                })
 
     if probe_fn is not None and len(raw_items) > 1:
         with ThreadPoolExecutor(max_workers=12) as pool:
@@ -114,36 +144,54 @@ def _parse_tdtchannels_payload(payload, ambits, allowed_formats, group_name, pro
         if key in seen_urls:
             continue
         seen_urls.add(key)
+        prefix = "tdtr" if is_radio else "tdt"
         entries.append({
+            "identifier": _stable_id(prefix, "{}|{}|{}".format(item["country"], item["region"], item["title"])),
+            "display_name": item["title"],
             "url": chosen_url,
+            "stream_url": chosen_url,
             "title": item["title"],
             "quality": "",
             "group": item["group"],
+            "category": item["category"],
+            "topic": item["topic"],
+            "country": item["country"],
+            "region": item["region"],
+            "language": item["language"],
             "tvg_id": item["tvg_id"],
             "tvg_logo": item["tvg_logo"],
+            "is_radio": item["is_radio"],
             "source": "tdtchannels",
+            "source_type": "official",
+            "availability": "hls" if ".m3u8" in key else "direct_stream",
         })
     return entries
 
 
-def parse_spanish_national_channels(payload, probe_fn=None):
-    """Extract playable m3u8 Spanish national TV channels (group 'TDT')."""
+def parse_spanish_national_channels(payload, probe_fn=None, include_regional=False):
+    """Extract playable m3u8 Spanish TV channels (group 'TDT')."""
     return _parse_tdtchannels_payload(
         payload,
         NATIONAL_TV_AMBITS,
         TV_PLAYABLE_FORMATS,
         group_name="TDT",
+        is_radio=False,
+        country_filter="Spain",
+        include_regional=include_regional,
         probe_fn=probe_fn,
     )
 
 
-def parse_spanish_radio_channels(payload, probe_fn=None):
-    """Extract playable Spanish national radio stations (group 'RADIOS')."""
+def parse_spanish_radio_channels(payload, probe_fn=None, include_regional=False):
+    """Extract playable Spanish radio stations (group 'RADIOS', is_radio=True)."""
     return _parse_tdtchannels_payload(
         payload,
         NATIONAL_RADIO_AMBITS,
         RADIO_PLAYABLE_FORMATS,
         group_name="RADIOS",
+        is_radio=True,
+        country_filter="Spain",
+        include_regional=include_regional,
         probe_fn=probe_fn,
     )
 
@@ -151,37 +199,39 @@ def parse_spanish_radio_channels(payload, probe_fn=None):
 def _fetch_json(url, timeout):
     request = Request(
         url,
-        headers={"User-Agent": "MatchFinder-Kodi/0.7", "Accept": "application/json"},
+        headers={"User-Agent": "MatchFinder-Kodi/0.8", "Accept": "application/json"},
     )
     with urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8", "replace"))
 
 
-def fetch_spanish_national_channels(timeout=10):
-    """Download, verify and return working Spanish national TV channels ('TDT')."""
+def fetch_spanish_national_channels(timeout=10, include_regional=False):
+    """Download, verify and return working Spanish TV channels ('TDT')."""
     try:
         payload = _fetch_json(TDTCHANNELS_TV_JSON, timeout)
         channels = parse_spanish_national_channels(
             payload,
             probe_fn=lambda u: _probe_url(u, timeout=min(5, timeout)),
+            include_regional=include_regional,
         )
-        log("Canales TDT nacionales verificados: {}".format(len(channels)))
+        log("Canales TDT verificados: {}".format(len(channels)))
         return channels
     except Exception as exc:
-        log("No se pudieron cargar los canales TDT nacionales: {}".format(exc))
+        log("No se pudieron cargar los canales TDT: {}".format(exc))
         return []
 
 
-def fetch_spanish_radio_channels(timeout=10):
-    """Download, verify and return working Spanish national radio channels ('RADIOS')."""
+def fetch_spanish_radio_channels(timeout=10, include_regional=False):
+    """Download, verify and return working Spanish radio channels ('RADIOS')."""
     try:
         payload = _fetch_json(TDTCHANNELS_RADIO_JSON, timeout)
         radios = parse_spanish_radio_channels(
             payload,
             probe_fn=lambda u: _probe_url(u, timeout=min(5, timeout)),
+            include_regional=include_regional,
         )
-        log("Radios nacionales verificadas: {}".format(len(radios)))
+        log("Radios verificadas: {}".format(len(radios)))
         return radios
     except Exception as exc:
-        log("No se pudieron cargar las radios nacionales: {}".format(exc))
+        log("No se pudieron cargar las radios: {}".format(exc))
         return []

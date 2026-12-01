@@ -1,9 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Telegram reader and channel discovery based on Telethon's user-client API.
-
-The release ZIP vendors Telethon and its pure-Python dependencies. The first
-login is interactive and stores a local session in the add-on profile.
-"""
+"""Telegram reader, channel search and t.me reference resolution via Telethon."""
 from datetime import datetime, timedelta, timezone
 import os
 import sys
@@ -125,6 +121,7 @@ class TelegramSource:
         and sorts by subscriber count descending.
         """
         self._login()
+        from telethon.errors import FloodWaitError
         from telethon.tl.functions.contacts import SearchRequest
         from telethon.tl.types import Channel
 
@@ -155,6 +152,9 @@ class TelegramSource:
                             "display_name": (getattr(chat, "title", None) or username).strip(),
                             "subscribers": subscribers,
                         }
+            except FloodWaitError as exc:
+                log("Límite de velocidad de Telegram en búsqueda ({}s): deteniendo búsqueda.".format(exc.seconds))
+                break
             except Exception as exc:
                 log("Error buscando canales para '{}': {}".format(keyword, exc))
 
@@ -163,38 +163,121 @@ class TelegramSource:
             key=lambda item: (-item["subscribers"], item["identifier"]),
         )
 
+    def resolve_reference(self, username):
+        """Resolve a public Telegram @username and classify the target entity.
+
+        Returns a dict with 'ok', 'kind' ('channel', 'group', 'bot', 'user',
+        'inaccessible', 'rate_limited') and metadata when accessible.
+        """
+        self._login()
+        from telethon.errors import FloodWaitError
+        from telethon.tl.types import Channel, Chat, User
+
+        clean = str(username or "").lstrip("@").strip().casefold()
+        if not clean:
+            return {"ok": False, "kind": "inaccessible", "identifier": ""}
+        try:
+            entity = self.client.get_entity(clean)
+        except FloodWaitError as exc:
+            log("Límite de velocidad de Telegram al resolver {} ({}s).".format(clean, exc.seconds))
+            return {"ok": False, "kind": "rate_limited", "identifier": clean, "wait_seconds": exc.seconds}
+        except Exception as exc:
+            return {"ok": False, "kind": "inaccessible", "identifier": clean, "error": str(exc)}
+
+        if isinstance(entity, Channel):
+            resolved_user = (getattr(entity, "username", None) or clean).strip().casefold()
+            subscribers = int(getattr(entity, "participants_count", 0) or 0)
+            title = (getattr(entity, "title", None) or resolved_user).strip()
+            if getattr(entity, "broadcast", False):
+                return {
+                    "ok": True,
+                    "kind": "channel",
+                    "identifier": resolved_user,
+                    "display_name": title,
+                    "subscribers": subscribers,
+                }
+            return {
+                "ok": True,
+                "kind": "group",
+                "identifier": resolved_user,
+                "display_name": title,
+                "subscribers": subscribers,
+            }
+        if isinstance(entity, Chat):
+            return {
+                "ok": True,
+                "kind": "group",
+                "identifier": clean,
+                "display_name": (getattr(entity, "title", None) or clean).strip(),
+                "subscribers": int(getattr(entity, "participants_count", 0) or 0),
+            }
+        if isinstance(entity, User):
+            kind = "bot" if getattr(entity, "bot", False) else "user"
+            return {"ok": False, "kind": kind, "identifier": clean}
+        return {"ok": False, "kind": "other", "identifier": clean}
+
     @staticmethod
     def _button_and_entity_urls(message):
         urls = []
+        seen = set()
+
+        def _add(url):
+            if url:
+                u = str(url).strip()
+                if u and u not in seen:
+                    seen.add(u)
+                    urls.append(u)
+
         try:
-            for row in (message.buttons or []):
+            for row in (getattr(message, "buttons", None) or []):
                 for button in row:
-                    url = getattr(button, "url", None)
-                    if url:
-                        urls.append(url)
+                    _add(getattr(button, "url", None))
         except Exception:
             pass
         try:
-            for entity in (message.entities or []):
-                url = getattr(entity, "url", None)
-                if url:
-                    urls.append(url)
+            markup = getattr(message, "reply_markup", None)
+            for row in (getattr(markup, "rows", None) or []):
+                for button in (getattr(row, "buttons", None) or []):
+                    _add(getattr(button, "url", None))
+        except Exception:
+            pass
+        try:
+            text = getattr(message, "message", None) or ""
+            for entity in (getattr(message, "entities", None) or []):
+                _add(getattr(entity, "url", None))
+                # Also extract explicit offset/length for MessageEntityUrl if text exists.
+                cls_name = entity.__class__.__name__
+                if cls_name == "MessageEntityUrl" and text:
+                    offset = getattr(entity, "offset", 0)
+                    length = getattr(entity, "length", 0)
+                    if length > 0:
+                        _add(text[offset:offset + length])
+        except Exception:
+            pass
+        try:
+            media = getattr(message, "media", None)
+            webpage = getattr(media, "webpage", None)
+            _add(getattr(webpage, "url", None))
+            _add(getattr(webpage, "display_url", None))
         except Exception:
             pass
         return urls
 
-    def read_recent_messages(self, channels=None):
+    def read_recent_messages(self, channels=None, limit_per_channel=300):
         self._login()
+        from telethon.errors import FloodWaitError
+
         cutoff = datetime.now(timezone.utc) - timedelta(
             hours=self.config["lookback_hours"]
         )
         target_channels = channels if channels is not None else self.config["channels"]
+        per_channel_limit = max(10, min(int(limit_per_channel or 300), 500))
         found = []
         self.failures = []
         for channel in target_channels:
             try:
                 entity = self.client.get_entity(channel)
-                for message in self.client.iter_messages(entity, limit=300):
+                for message in self.client.iter_messages(entity, limit=per_channel_limit):
                     if not message.date:
                         continue
                     message_date = message.date
@@ -208,6 +291,10 @@ class TelegramSource:
                         "source": str(channel),
                         "date": message_date.isoformat(),
                     })
+            except FloodWaitError as exc:
+                self.failures.append({"channel": str(channel), "error": "FloodWait {}s".format(exc.seconds)})
+                log("Límite de velocidad de Telegram leyendo {}: {}s".format(channel, exc.seconds))
+                break
             except Exception as exc:
                 self.failures.append({"channel": str(channel), "error": str(exc)})
                 log("No se pudo leer {}: {}".format(channel, exc))

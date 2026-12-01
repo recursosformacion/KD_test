@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.7.1" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.8.0" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -8,11 +8,11 @@
   </extension>
   <extension point="xbmc.service" library="service.py"/>
   <extension point="xbmc.addon.metadata">
-    <summary lang="es_ES">Descubre canales de Telegram, evalúa calidad y genera una lista M3U ordenada para IPTV Simple.</summary>
-    <description lang="es_ES">Busca canales públicos en Telegram por palabras clave, detecta canales de respaldo, comprueba enlaces HTTP/HLS y genera una lista M3U ordenada por ranking de calidad para IPTV Simple Client.</description>
+    <summary lang="es_ES">Catálogo mundial de TDT, radios, fútbol y otras cadenas con descubrimiento Telegram para Kodi.</summary>
+    <description lang="es_ES">Catálogo mundial navegable por país, región, idioma y temática (TDT nacionales y autonómicos, Radios separadas, Fútbol y Otras cadenas), resolución completa de referencias t.me, verificación de emisiones en 5 estados y generación de lista M3U para IPTV Simple Client.</description>
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.7.1: verifica la disponibilidad de las radios nacionales y separa el ajuste include_national_radios de include_national_tv.</news>
+    <news>0.8.0: catálogo mundial (TDTChannels nacional/autonómico, IPTV-org, Radio Browser), 4 grupos consistentes, radio="true" en M3U, resolución completa de enlaces t.me (canales, mensajes, invitaciones), verificación en 5 estados y navegación jerárquica paginada.</news>
   </extension>
 </addon>

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Kodi entry point for MatchFinder."""
+"""Kodi entry point for MatchFinder — worldwide TV, Radio, Football & Other catalogue."""
 import os
 import sys
 
@@ -12,6 +12,8 @@ import xbmcaddon
 import xbmcgui
 import xbmcplugin
 
+from resources.lib.catalog_sources import CatalogRegistry
+from resources.lib.classifier import CATEGORIES, CATEGORY_LABELS, TOPICS
 from resources.lib.config import load_config
 from resources.lib.scanner import run_scan
 from resources.lib.storage.channel_repository import ChannelRepository
@@ -20,6 +22,7 @@ from resources.lib.utils import log
 
 ADDON = xbmcaddon.Addon()
 HANDLE = int(sys.argv[1])
+PAGE_SIZE = 30
 
 STATUS_LABELS = {
     "active": "Activo",
@@ -28,18 +31,37 @@ STATUS_LABELS = {
     "archived": "Archivado",
 }
 
+AVAILABILITY_BADGES = {
+    "hls": "Verificado",
+    "direct_stream": "Verificado",
+    "web_platform": "Web oficial",
+    "unavailable": "No disponible",
+    "invalid_html": "No válido",
+    "unknown": "Pendiente",
+}
+
 
 def notify(message, heading="MatchFinder", icon=xbmcgui.NOTIFICATION_INFO):
     xbmcgui.Dialog().notification(heading, message, icon, 5000)
 
 
-def add_item(label, url):
+def action_url(action, **params):
+    query = {"action": action}
+    for k, v in params.items():
+        if v is not None and v != "":
+            query[k] = str(v)
+    return sys.argv[0] + "?" + urlencode(query)
+
+
+def add_item(label, url, is_folder=False, thumb="", is_playable=False, context_items=None):
     item = xbmcgui.ListItem(label=label)
-    xbmcplugin.addDirectoryItem(HANDLE, url, item, isFolder=False)
-
-
-def action_url(action):
-    return sys.argv[0] + "?" + urlencode({"action": action})
+    if thumb:
+        item.setArt({"thumb": thumb, "icon": thumb})
+    if is_playable:
+        item.setProperty("IsPlayable", "true")
+    if context_items:
+        item.addContextMenuItems(context_items)
+    xbmcplugin.addDirectoryItem(HANDLE, url, item, isFolder=is_folder)
 
 
 def repository():
@@ -47,24 +69,334 @@ def repository():
     return ChannelRepository(config["channel_db_path"])
 
 
+def _channel_label(channel):
+    name = channel.get("display_name") or channel.get("identifier") or "Canal"
+    star = "★ " if channel.get("is_favorite") else ""
+    badge = AVAILABILITY_BADGES.get(channel.get("availability") or "unknown", "Pendiente")
+    if channel.get("status") == "pending":
+        badge = "Pendiente"
+    parts = [badge]
+    if channel.get("region") and channel["region"] != "Nacional":
+        parts.append(channel["region"])
+    elif channel.get("country"):
+        parts.append(channel["country"])
+    return "{}{} [{}]".format(star, name, " · ".join(parts))
+
+
+# --- Main menu (4 main groups + worldwide search + favorites + update + admin) ---
+
 def main_menu():
-    add_item("Buscar enlaces y generar ranking M3U", action_url("scan"))
-    add_item("Descubrir canales nuevos en Telegram", action_url("discover"))
-    add_item("Gestionar palabras clave de búsqueda", action_url("keywords"))
-    add_item("Gestionar canales", action_url("channels"))
-    add_item("Mostrar ubicación de la lista M3U", action_url("show"))
-    add_item("Configuración de Telegram, búsqueda y salida", action_url("settings"))
+    add_item("1. " + CATEGORY_LABELS["TDT"], action_url("browse", category="TDT"), is_folder=True)
+    add_item("2. " + CATEGORY_LABELS["RADIOS"], action_url("browse", category="RADIOS"), is_folder=True)
+    add_item("3. " + CATEGORY_LABELS["FUTBOL"], action_url("browse", category="FUTBOL"), is_folder=True)
+    add_item("4. " + CATEGORY_LABELS["OTRAS"], action_url("browse", category="OTRAS"), is_folder=True)
+    add_item("Búsqueda mundial (país, idioma, temática)", action_url("world_search"), is_folder=False)
+    add_item("Favoritos", action_url("favorites"), is_folder=True)
+    add_item("Actualizar catálogo y generar M3U", action_url("scan"), is_folder=False)
+    add_item("Administración y ajustes", action_url("admin"), is_folder=True)
     xbmcplugin.endOfDirectory(HANDLE)
 
 
+def admin_menu():
+    add_item("Gestionar canales del catálogo", action_url("channels"), is_folder=False)
+    add_item("Gestionar palabras clave de búsqueda", action_url("keywords"), is_folder=False)
+    add_item("Descubrir canales en Telegram", action_url("discover"), is_folder=False)
+    add_item("Invitaciones privadas detectadas", action_url("invites"), is_folder=False)
+    add_item("Mostrar ubicación de la lista M3U", action_url("show"), is_folder=False)
+    add_item("Configuración del addon", action_url("settings"), is_folder=False)
+    xbmcplugin.endOfDirectory(HANDLE)
+
+
+# --- Hierarchical browsing (Category -> Country -> Region / Topic -> Paginated channels) ---
+
+def browse_category(category, country="", region="", topic="", page=0):
+    repo = repository()
+    page = max(0, int(page or 0))
+
+    if category == "FUTBOL" and not country and not region and not topic and page == 0:
+        add_item("Buscar fútbol en Telegram (competiciones, equipos)", action_url("discover"), is_folder=False)
+        add_item("Explorar canales deportivos de cualquier país", action_url("explore_world", category="FUTBOL"), is_folder=False)
+
+    # For TDT and RADIOS: Country -> Region -> Channels
+    if category in ("TDT", "RADIOS") and not country:
+        countries = repo.list_facets("country", category=category)
+        for facet in countries:
+            add_item(
+                "{} ({})".format(facet["value"], facet["count"]),
+                action_url("browse", category=category, country=facet["value"]),
+                is_folder=True,
+            )
+        add_item(
+            "+ Explorar cualquier país del mundo",
+            action_url("explore_world", category=category),
+            is_folder=False,
+        )
+        xbmcplugin.endOfDirectory(HANDLE)
+        return
+
+    if category in ("TDT", "RADIOS") and country and not region:
+        regions = repo.list_facets("region", category=category, country=country)
+        if len(regions) > 1:
+            add_item(
+                "Todos en {}".format(country),
+                action_url("browse", category=category, country=country, region="__ALL__"),
+                is_folder=True,
+            )
+            for facet in regions:
+                add_item(
+                    "{} ({})".format(facet["value"], facet["count"]),
+                    action_url("browse", category=category, country=country, region=facet["value"]),
+                    is_folder=True,
+                )
+            xbmcplugin.endOfDirectory(HANDLE)
+            return
+
+    # For OTRAS: filter by Topic or Country first
+    if category == "OTRAS" and not topic and not country:
+        topics = repo.list_facets("topic", category="OTRAS")
+        if topics:
+            for facet in topics:
+                add_item(
+                    "Temática: {} ({})".format(facet["value"], facet["count"]),
+                    action_url("browse", category="OTRAS", topic=facet["value"]),
+                    is_folder=True,
+                )
+        add_item(
+            "+ Explorar otras cadenas de cualquier país",
+            action_url("explore_world", category="OTRAS"),
+            is_folder=False,
+        )
+        if not topics:
+            # Show uncategorized OTRAS channels directly if none have topics yet
+            _render_channel_page(repo, category="OTRAS", page=page)
+            return
+        xbmcplugin.endOfDirectory(HANDLE)
+        return
+
+    effective_region = "" if region == "__ALL__" else region
+    _render_channel_page(
+        repo,
+        category=category,
+        country=country,
+        region=effective_region,
+        topic=topic,
+        page=page,
+    )
+
+
+def _render_channel_page(repo, category="", country="", region="", topic="", favorites_only=False, page=0):
+    offset = page * PAGE_SIZE
+    rows = repo.query_channels(
+        category=category or None,
+        country=country or None,
+        region=region or None,
+        topic=topic or None,
+        favorites_only=favorites_only,
+        limit=PAGE_SIZE + 1,
+        offset=offset,
+    )
+    has_next = len(rows) > PAGE_SIZE
+    page_rows = rows[:PAGE_SIZE]
+
+    if page > 0:
+        add_item(
+            "← Página anterior",
+            action_url(
+                "favorites" if favorites_only else "browse",
+                category=category,
+                country=country,
+                region=region,
+                topic=topic,
+                page=page - 1,
+            ),
+            is_folder=True,
+        )
+
+    for ch in page_rows:
+        ctx = [
+            (
+                "Quitar de favoritos" if ch.get("is_favorite") else "Añadir a favoritos",
+                "RunPlugin({})".format(action_url("toggle_fav", identifier=ch["identifier"])),
+            ),
+            (
+                "Cambiar categoría",
+                "RunPlugin({})".format(action_url("change_cat", identifier=ch["identifier"])),
+            ),
+        ]
+        if ch.get("stream_url"):
+            add_item(
+                _channel_label(ch),
+                action_url("play", identifier=ch["identifier"]),
+                is_folder=False,
+                thumb=ch.get("tvg_logo", ""),
+                is_playable=True,
+                context_items=ctx,
+            )
+        else:
+            add_item(
+                _channel_label(ch),
+                action_url("channel_menu", identifier=ch["identifier"]),
+                is_folder=False,
+                thumb=ch.get("tvg_logo", ""),
+                context_items=ctx,
+            )
+
+    if has_next:
+        add_item(
+            "Página siguiente →",
+            action_url(
+                "favorites" if favorites_only else "browse",
+                category=category,
+                country=country,
+                region=region,
+                topic=topic,
+                page=page + 1,
+            ),
+            is_folder=True,
+        )
+    xbmcplugin.endOfDirectory(HANDLE)
+
+
+def play_channel(identifier):
+    repo = repository()
+    ch = repo.get_channel(identifier)
+    if not ch or not ch.get("stream_url"):
+        notify("Este canal no tiene un stream directo reproducible todavía.", icon=xbmcgui.NOTIFICATION_WARNING)
+        xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+        return
+    item = xbmcgui.ListItem(path=ch["stream_url"])
+    item.setLabel(ch.get("display_name") or ch["identifier"])
+    if ch.get("tvg_logo"):
+        item.setArt({"thumb": ch["tvg_logo"], "icon": ch["tvg_logo"]})
+    xbmcplugin.setResolvedUrl(HANDLE, True, item)
+
+
+def toggle_favorite(identifier):
+    repo = repository()
+    ch = repo.get_channel(identifier)
+    if not ch:
+        return
+    updated = repo.set_favorite(identifier, not ch.get("is_favorite"))
+    notify("Añadido a favoritos." if updated["is_favorite"] else "Quitado de favoritos.")
+    xbmc.executebuiltin("Container.Refresh")
+
+
+def change_category_dialog(identifier):
+    repo = repository()
+    ch = repo.get_channel(identifier)
+    if not ch:
+        return
+    cat_labels = [CATEGORY_LABELS[c] for c in CATEGORIES]
+    chosen = xbmcgui.Dialog().select(
+        "Categoría para {}".format(ch.get("display_name") or identifier),
+        cat_labels,
+    )
+    if chosen < 0:
+        return
+    new_cat = CATEGORIES[chosen]
+    new_topic = None
+    if new_cat == "OTRAS":
+        t_idx = xbmcgui.Dialog().select("Temática", list(TOPICS))
+        if t_idx >= 0:
+            new_topic = TOPICS[t_idx]
+    repo.set_category(identifier, new_cat, topic=new_topic, lock=True)
+    notify("Categoría actualizada a {}.".format(CATEGORY_LABELS[new_cat]))
+    xbmc.executebuiltin("Container.Refresh")
+
+
+# --- Worldwide exploration & search (any country, language, category, topic) ---
+
+def _select_country(registry, timeout=10, allow_worldwide=True):
+    progress = xbmcgui.DialogProgress()
+    progress.create("MatchFinder", "Cargando lista de países…")
+    try:
+        countries = registry.list_countries(timeout=timeout)
+    finally:
+        progress.close()
+
+    labels = []
+    if allow_worldwide:
+        labels.append("Todos los países (mundial)")
+    labels.extend("{} ({})".format(c["name"], c["code"]) for c in countries)
+    idx = xbmcgui.Dialog().select("Selecciona país", labels)
+    if idx < 0:
+        return None
+    if allow_worldwide and idx == 0:
+        return {"code": "", "name": ""}
+    return countries[idx - (1 if allow_worldwide else 0)]
+
+
+def explore_worldwide(preset_category="", ask_query=False):
+    config = load_config(ADDON)
+    registry = CatalogRegistry()
+
+    country = _select_country(registry, timeout=config["timeout"], allow_worldwide=ask_query)
+    if country is None:
+        return
+
+    category = preset_category
+    if not category:
+        cat_options = ["Todas las categorías"] + [CATEGORY_LABELS[c] for c in CATEGORIES]
+        c_idx = xbmcgui.Dialog().select("Categoría", cat_options)
+        if c_idx < 0:
+            return
+        category = "" if c_idx == 0 else CATEGORIES[c_idx - 1]
+
+    query = ""
+    if ask_query:
+        query = (xbmcgui.Dialog().input(
+            "Nombre, temática, competición o equipo (opcional)",
+            type=xbmcgui.INPUT_ALPHANUM,
+        ) or "").strip()
+
+    progress = xbmcgui.DialogProgress()
+    progress.create("MatchFinder", "Buscando en catálogo mundial…")
+    try:
+        results = registry.search_worldwide(
+            query=query or None,
+            country_code=country["code"] or None,
+            country_name=country["name"] or None,
+            category=category or None,
+            limit=50,
+            offset=0,
+            timeout=config["timeout"],
+        )
+    finally:
+        progress.close()
+
+    if not results:
+        notify("No se encontraron canales con esos criterios.")
+        return
+
+    labels = [
+        "{} [{} · {}]".format(
+            item["display_name"],
+            CATEGORY_LABELS.get(item["category"], item["category"]),
+            item.get("country") or item.get("topic") or item.get("source"),
+        )
+        for item in results
+    ]
+    selected = xbmcgui.Dialog().multiselect(
+        "Selecciona canales para guardar en tu catálogo ({} encontrados)".format(len(results)),
+        labels,
+    )
+    if not selected:
+        return
+
+    repo = repository()
+    for idx in selected:
+        repo.upsert_catalog_channel(results[idx])
+    notify("{} canal(es) guardados en el catálogo.".format(len(selected)))
+
+
+# --- Keyword sets, Telegram discovery, Invites & Channel administration ---
+
 def _prompt_channel(title):
-    # INPUT_ALPHANUM accepts Telegram identifiers containing @, underscores and hyphens.
     value = xbmcgui.Dialog().input(title, type=xbmcgui.INPUT_ALPHANUM)
     return (value or "").strip()
 
 
 def _create_custom_keyword_set(repo):
-    """Prompt for a custom set name and collect keywords one by one."""
     name = (xbmcgui.Dialog().input(
         "Nombre del conjunto personalizado",
         type=xbmcgui.INPUT_ALPHANUM,
@@ -153,10 +485,7 @@ def manage_keyword_sets():
                 ],
             )
             if sub == 0:
-                xbmcgui.Dialog().ok(
-                    chosen_set["name"],
-                    "\n".join(chosen_set["keywords"]),
-                )
+                xbmcgui.Dialog().ok(chosen_set["name"], "\n".join(chosen_set["keywords"]))
             elif sub == 1:
                 extra = []
                 while True:
@@ -186,6 +515,32 @@ def manage_keyword_sets():
         notify("Error en palabras clave: {}".format(exc), icon=xbmcgui.NOTIFICATION_ERROR)
 
 
+def show_invites():
+    repo = repository()
+    invites = repo.list_invites(status="pending_user")
+    if not invites:
+        notify("No hay invitaciones privadas pendientes.")
+        return
+    labels = [
+        "{} (desde {})".format(inv["url"], inv["source_channel"] or "Telegram")
+        for inv in invites
+    ]
+    idx = xbmcgui.Dialog().select(
+        "Invitaciones privadas (requieren unirse manualmente en Telegram)",
+        labels,
+    )
+    if idx < 0:
+        return
+    inv = invites[idx]
+    if xbmcgui.Dialog().yesno(
+        "Invitación privada",
+        "MatchFinder no entra automáticamente en grupos privados.\n"
+        "Enlace: {}\n\n¿Marcar esta invitación como revisada?".format(inv["url"]),
+    ):
+        repo.dismiss_invite(inv["invite_hash"])
+        notify("Invitación marcada como revisada.")
+
+
 def add_channel(candidate=False):
     identifier = _prompt_channel("Nombre público, @usuario o enlace t.me")
     if not identifier:
@@ -212,10 +567,7 @@ def discover_channels_interactive():
 
     repo = ChannelRepository(config["channel_db_path"])
     sets = repo.list_keyword_sets()
-    labels = [
-        "{} ({} palabras)".format(s["name"], len(s["keywords"]))
-        for s in sets
-    ]
+    labels = ["{} ({} palabras)".format(s["name"], len(s["keywords"])) for s in sets]
     custom_option_index = len(labels)
     labels.append("+ Personalizadas (crear conjunto palabra a palabra)")
     preselect = [idx for idx, s in enumerate(sets) if s["enabled"]]
@@ -237,7 +589,6 @@ def discover_channels_interactive():
         else:
             keywords.extend(sets[idx]["keywords"])
 
-    # Deduplicate preserving order
     unique_keywords = []
     seen = set()
     for word in keywords:
@@ -262,10 +613,7 @@ def discover_channels_interactive():
         min_subscribers = config.get("min_subscribers", 5000)
 
     progress = xbmcgui.DialogProgress()
-    progress.create(
-        "MatchFinder",
-        "Buscando canales (mín. {} suscriptores)…".format(min_subscribers),
-    )
+    progress.create("MatchFinder", "Buscando canales (mín. {} suscriptores)…".format(min_subscribers))
     client = None
     try:
         client = TelegramSource(config, gui=xbmcgui, interactive=True)
@@ -327,6 +675,8 @@ def manage_channel(channel):
     if status == "pending":
         options.append("Verificar ahora")
     options.extend([
+        "Quitar de favoritos" if channel.get("is_favorite") else "Añadir a favoritos",
+        "Cambiar categoría",
         "Activar / restaurar",
         "Marcar como sospechoso",
         "Archivar",
@@ -334,7 +684,11 @@ def manage_channel(channel):
         "Volver",
     ])
     selected = xbmcgui.Dialog().select(
-        "{} — {}".format(channel["display_name"] or identifier, STATUS_LABELS[status]),
+        "{} — {} ({})".format(
+            channel["display_name"] or identifier,
+            STATUS_LABELS[status],
+            CATEGORY_LABELS.get(channel.get("category", "OTRAS"), "Otras"),
+        ),
         options,
     )
     if selected < 0 or options[selected] == "Volver":
@@ -344,7 +698,12 @@ def manage_channel(channel):
         if selected_action == "Verificar ahora":
             scan([identifier])
             return
-        if selected_action == "Activar / restaurar":
+        if selected_action in ("Añadir a favoritos", "Quitar de favoritos"):
+            repo.set_favorite(identifier, not channel.get("is_favorite"))
+        elif selected_action == "Cambiar categoría":
+            change_category_dialog(identifier)
+            return
+        elif selected_action == "Activar / restaurar":
             repo.set_status(identifier, "active")
         elif selected_action == "Marcar como sospechoso":
             repo.set_status(identifier, "suspect")
@@ -371,7 +730,7 @@ def manage_channels():
                 "Buscar canales en Telegram por palabras clave",
                 "Añadir canal directamente a activos",
                 "Añadir candidato a pendientes",
-                "Consultar todos los canales",
+                "Consultar canales registrados",
             ],
         )
         if selected == 0:
@@ -389,7 +748,7 @@ def manage_channels():
             notify("El catálogo está vacío.")
             return
         labels = []
-        for channel in channels:
+        for channel in channels[:100]:
             label = channel["display_name"] or channel["identifier"]
             rate = channel["validity_rate"]
             subs = channel.get("subscribers") or 0
@@ -413,7 +772,7 @@ def scan(channels_override=None):
 
     repo = ChannelRepository(config["channel_db_path"])
     progress = xbmcgui.DialogProgress()
-    progress.create("MatchFinder", "Conectando con Telegram…")
+    progress.create("MatchFinder", "Actualizando catálogo y enlaces…")
     try:
         summary = run_scan(
             config,
@@ -435,18 +794,21 @@ def scan(channels_override=None):
 
         national = summary.get("national") or []
         radios = summary.get("radios") or []
-        accepted = summary["accepted"]
+        futbol = summary.get("futbol") or []
+        otras = summary.get("otras") or []
         failures = summary["failures"]
-        if national or radios or accepted:
+        if national or radios or futbol or otras:
             parts = []
             if national:
                 parts.append("{} TDT".format(len(national)))
             if radios:
                 parts.append("{} RADIOS".format(len(radios)))
-            if accepted:
-                parts.append("{} FUTBOL".format(len(accepted)))
-            extra = " ({} canal sin leer)".format(len(failures)) if failures else ""
-            notify("M3U guardada: {}.{}".format(" + ".join(parts), extra))
+            if futbol:
+                parts.append("{} FUTBOL".format(len(futbol)))
+            if otras:
+                parts.append("{} OTRAS".format(len(otras)))
+            extra = " ({} sin leer)".format(len(failures)) if failures else ""
+            notify("M3U lista: {}.{}".format(" + ".join(parts), extra))
         elif failures:
             notify(
                 "No se pudo leer {} canal(es); no se han marcado como inactivos.".format(len(failures)),
@@ -477,12 +839,40 @@ def run():
     if len(sys.argv) > 2 and sys.argv[2]:
         params = dict(parse_qsl(sys.argv[2].lstrip("?")))
     action = params.get("action")
-    if action == "scan":
+    if action == "browse":
+        browse_category(
+            params.get("category", "TDT"),
+            country=params.get("country", ""),
+            region=params.get("region", ""),
+            topic=params.get("topic", ""),
+            page=int(params.get("page", "0") or "0"),
+        )
+    elif action == "explore_world":
+        explore_worldwide(preset_category=params.get("category", ""), ask_query=False)
+    elif action == "world_search":
+        explore_worldwide(preset_category="", ask_query=True)
+    elif action == "favorites":
+        _render_channel_page(repository(), favorites_only=True, page=int(params.get("page", "0") or "0"))
+    elif action == "play":
+        play_channel(params.get("identifier", ""))
+    elif action == "toggle_fav":
+        toggle_favorite(params.get("identifier", ""))
+    elif action == "change_cat":
+        change_category_dialog(params.get("identifier", ""))
+    elif action == "channel_menu":
+        ch = repository().get_channel(params.get("identifier", ""))
+        if ch:
+            manage_channel(ch)
+    elif action == "admin":
+        admin_menu()
+    elif action == "scan":
         scan()
     elif action == "discover":
         discover_channels_interactive()
     elif action == "keywords":
         manage_keyword_sets()
+    elif action == "invites":
+        show_invites()
     elif action == "show":
         show_m3u_location()
     elif action == "settings":

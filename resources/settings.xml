@@ -68,6 +68,42 @@
           <default>true</default>
           <control type="toggle"/>
         </setting>
+        <setting id="max_channels_per_scan" type="integer" label="30025" help="">
+          <level>0</level>
+          <default>25</default>
+          <constraints>
+            <minimum>5</minimum>
+            <step>5</step>
+            <maximum>100</maximum>
+          </constraints>
+          <control type="edit" format="integer">
+            <heading>30025</heading>
+          </control>
+        </setting>
+        <setting id="max_discovery_depth" type="integer" label="30026" help="">
+          <level>0</level>
+          <default>1</default>
+          <constraints>
+            <minimum>0</minimum>
+            <step>1</step>
+            <maximum>3</maximum>
+          </constraints>
+          <control type="edit" format="integer">
+            <heading>30026</heading>
+          </control>
+        </setting>
+        <setting id="max_messages_per_channel" type="integer" label="30027" help="">
+          <level>0</level>
+          <default>300</default>
+          <constraints>
+            <minimum>20</minimum>
+            <step>20</step>
+            <maximum>500</maximum>
+          </constraints>
+          <control type="edit" format="integer">
+            <heading>30027</heading>
+          </control>
+        </setting>
       </group>
     </category>
     <category id="output" label="30010">
@@ -84,6 +120,11 @@
           </control>
         </setting>
         <setting id="include_national_tv" type="boolean" label="30014" help="">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle"/>
+        </setting>
+        <setting id="include_regional_tv" type="boolean" label="30016" help="">
           <level>0</level>
           <default>true</default>
           <control type="toggle"/>

@@ -37,6 +37,18 @@ def _parse_bool(value, default=False):
     return default
 
 
+def _parse_int(value, default, minimum=None, maximum=None):
+    try:
+        parsed = int(value) if str(value or "").strip() != "" else default
+    except ValueError:
+        parsed = default
+    if minimum is not None:
+        parsed = max(minimum, parsed)
+    if maximum is not None:
+        parsed = min(maximum, parsed)
+    return parsed
+
+
 def _parse_csv(value):
     return [x.strip() for x in (value or "").replace("\n", ",").split(",") if x.strip()]
 
@@ -44,41 +56,24 @@ def _parse_csv(value):
 def load_config(addon):
     profile = _profile_path(addon)
     configured_path = _resolve_m3u_path(addon.getSetting("m3u_path").strip(), profile)
-    channels = _parse_csv(addon.getSetting("channels"))
-    search_keywords = _parse_csv(addon.getSetting("search_keywords"))
-    try:
-        timeout = int(addon.getSetting("timeout") or "10")
-    except ValueError:
-        timeout = 10
-    timeout = max(3, min(timeout, 30))
-    try:
-        lookback_hours = int(addon.getSetting("lookback_hours") or "6")
-    except ValueError:
-        lookback_hours = 6
-    lookback_hours = max(1, min(lookback_hours, 48))
-    try:
-        min_subscribers = int(addon.getSetting("min_subscribers") or "5000")
-    except ValueError:
-        min_subscribers = 5000
-    min_subscribers = max(0, min_subscribers)
-    try:
-        api_id = int(addon.getSetting("api_id") or "0")
-    except ValueError:
-        api_id = 0
     return {
-        "api_id": api_id,
+        "api_id": _parse_int(addon.getSetting("api_id"), 0, minimum=0),
         "api_hash": addon.getSetting("api_hash").strip(),
         "phone": addon.getSetting("phone").strip(),
         "session_path": os.path.join(profile, "telegram_session"),
         "channel_db_path": os.path.join(profile, "channels.sqlite"),
-        "channels": channels,
-        "search_keywords": search_keywords,
-        "min_subscribers": min_subscribers,
+        "channels": _parse_csv(addon.getSetting("channels")),
+        "search_keywords": _parse_csv(addon.getSetting("search_keywords")),
+        "min_subscribers": _parse_int(addon.getSetting("min_subscribers"), 5000, minimum=0),
+        "max_channels_per_scan": _parse_int(addon.getSetting("max_channels_per_scan"), 25, minimum=5, maximum=100),
+        "max_discovery_depth": _parse_int(addon.getSetting("max_discovery_depth"), 1, minimum=0, maximum=3),
+        "max_messages_per_channel": _parse_int(addon.getSetting("max_messages_per_channel"), 300, minimum=20, maximum=500),
         "auto_discover": _parse_bool(addon.getSetting("auto_discover"), True),
         "auto_scan_on_startup": _parse_bool(addon.getSetting("auto_scan_on_startup"), True),
         "include_national_tv": _parse_bool(addon.getSetting("include_national_tv"), True),
+        "include_regional_tv": _parse_bool(addon.getSetting("include_regional_tv"), True),
         "include_national_radios": _parse_bool(addon.getSetting("include_national_radios"), True),
-        "lookback_hours": lookback_hours,
-        "timeout": timeout,
+        "lookback_hours": _parse_int(addon.getSetting("lookback_hours"), 6, minimum=1, maximum=48),
+        "timeout": _parse_int(addon.getSetting("timeout"), 10, minimum=3, maximum=30),
         "m3u_path": configured_path,
     }

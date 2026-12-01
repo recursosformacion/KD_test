@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Shared discovery, stream verification, quality ranking and M3U generation."""
-from resources.lib.link_extractor import extract_channel_references, extract_links
+"""Shared discovery, t.me resolution, stream verification, ranking and M3U generation."""
+from resources.lib.classifier import classify_channel
+from resources.lib.link_extractor import extract_links, extract_telegram_references
 from resources.lib.m3u_writer import write_m3u
 from resources.lib.national_tv import (
     fetch_spanish_national_channels,
@@ -11,10 +12,13 @@ from resources.lib.storage.channel_repository import normalize_channel
 from resources.lib.telegram_client import TelegramSource
 from resources.lib.utils import log
 
-MAX_AUTO_CANDIDATES_PER_SCAN = 15
+DEFAULT_MAX_CHANNELS_PER_SCAN = 25
+DEFAULT_MAX_DISCOVERY_DEPTH = 1
+DEFAULT_MAX_RESOLVE_PER_SCAN = 10
+DEFAULT_MAX_MESSAGES_PER_CHANNEL = 300
 
 
-def _register_new_candidates(repo, items, source_label):
+def _register_new_candidates(repo, items, source_label, discovery_depth=0):
     """Upsert discovered channels (updates existing metadata, never duplicates).
 
     Returns identifiers of channels that were newly added to the catalogue.
@@ -26,17 +30,34 @@ def _register_new_candidates(repo, items, source_label):
             raw_id = item.get("identifier", "")
             display_name = item.get("display_name", "")
             subscribers = int(item.get("subscribers", 0) or 0)
+            category = item.get("category", "")
+            topic = item.get("topic", "")
         else:
             raw_id = str(item)
             display_name = ""
             subscribers = 0
+            category = ""
+            topic = ""
         try:
             norm = normalize_channel(raw_id)
         except ValueError:
             continue
+        if not category:
+            category, topic = classify_channel(
+                title=display_name or norm,
+                source_type="telegram",
+            )
         is_new = norm not in existing
-        # Always upsert so existing channels refresh their name/subscribers without duplicating.
-        repo.add_candidate(norm, display_name, source_label, subscribers=subscribers)
+        repo.add_candidate(
+            norm,
+            display_name,
+            source_label,
+            subscribers=subscribers,
+            category=category,
+            topic=topic,
+            source_type="telegram",
+            discovery_depth=discovery_depth,
+        )
         if is_new:
             existing.add(norm)
             added.append(norm)
@@ -58,6 +79,74 @@ def rank_entries(entries):
     return ranked
 
 
+def resolve_discovered_references(
+    refs,
+    repo,
+    client,
+    max_depth=DEFAULT_MAX_DISCOVERY_DEPTH,
+    max_resolve=DEFAULT_MAX_RESOLVE_PER_SCAN,
+):
+    """Resolve extracted t.me references with cycle prevention and bounded depth.
+
+    - Private invitations (t.me/+HASH, joinchat) are recorded separately for user
+      intervention and NEVER auto-joined.
+    - Public channel references are resolved via Telegram to confirm they are
+      accessible public channels/groups before registering as pending candidates.
+    """
+    invites_recorded = []
+    for inv in refs.get("invites", []):
+        try:
+            repo.record_invite(inv["invite_hash"], inv["url"], inv.get("source", ""))
+            invites_recorded.append(inv["url"])
+        except Exception as exc:
+            log("No se pudo registrar invitación {}: {}".format(inv.get("url"), exc))
+
+    existing_map = {ch["identifier"]: ch for ch in repo.list_channels()}
+    added_candidates = []
+    resolved_count = 0
+    visited = set()
+
+    for ref in refs.get("public_channels", []):
+        username = ref["username"]
+        if username in visited or username in existing_map:
+            continue
+        visited.add(username)
+
+        parent = existing_map.get(ref.get("source", ""))
+        parent_depth = int((parent or {}).get("discovery_depth") or 0)
+        next_depth = parent_depth + 1
+        if next_depth > max_depth:
+            continue
+        if resolved_count >= max_resolve:
+            break
+
+        resolved_count += 1
+        info = client.resolve_reference(username)
+        if info.get("kind") == "rate_limited":
+            break
+        if not info.get("ok") or info.get("kind") not in ("channel", "group"):
+            continue
+
+        category, topic = classify_channel(
+            title=info.get("display_name") or info["identifier"],
+            source_type="telegram",
+        )
+        repo.add_candidate(
+            info["identifier"],
+            info.get("display_name", ""),
+            "discovered",
+            subscribers=info.get("subscribers", 0),
+            category=category,
+            topic=topic,
+            source_type="telegram",
+            discovery_depth=next_depth,
+        )
+        existing_map[info["identifier"]] = {"discovery_depth": next_depth}
+        added_candidates.append(info["identifier"])
+
+    return added_candidates, invites_recorded
+
+
 def run_scan(
     config,
     repo,
@@ -67,13 +156,18 @@ def run_scan(
     on_progress=None,
     is_canceled=None,
 ):
-    """Discover channels, read recent messages, rank working streams and write M3U."""
+    """Discover channels, resolve t.me refs, verify streams, classify and write M3U."""
     progress = on_progress or (lambda pct, msg: None)
     canceled = is_canceled or (lambda: False)
+
+    max_channels = int(config.get("max_channels_per_scan") or DEFAULT_MAX_CHANNELS_PER_SCAN)
+    max_depth = int(config.get("max_discovery_depth", DEFAULT_MAX_DISCOVERY_DEPTH))
+    max_messages = int(config.get("max_messages_per_channel") or DEFAULT_MAX_MESSAGES_PER_CHANNEL)
 
     client = TelegramSource(config, gui=gui, interactive=interactive)
     discovered_search = []
     discovered_backups = []
+    discovered_invites = []
     try:
         search_keywords = repo.active_keywords(config.get("search_keywords"))
         if channels_override is None and config.get("auto_discover") and search_keywords:
@@ -84,7 +178,7 @@ def run_scan(
                 limit_per_keyword=15,
                 min_subscribers=min_subs,
             )
-            discovered_search = _register_new_candidates(repo, found, "auto_search")
+            discovered_search = _register_new_candidates(repo, found, "auto_search", discovery_depth=0)
             if discovered_search:
                 log("Canales nuevos descubiertos por búsqueda: {}".format(len(discovered_search)))
 
@@ -95,140 +189,189 @@ def run_scan(
         if channels_override:
             channels = list(channels_override)
         else:
+            telegram_channels = [
+                ch for ch in all_channels.values()
+                if ch.get("source_type") in ("telegram", "manual")
+                and not ch.get("stream_url")
+            ]
             active_and_suspect = [
                 ch["identifier"]
-                for ch in all_channels.values()
+                for ch in telegram_channels
                 if ch["status"] in ("active", "suspect")
             ]
-            # Also evaluate newly discovered / pending auto-search & backup candidates.
             pending_auto = [
                 ch["identifier"]
-                for ch in all_channels.values()
-                if ch["status"] == "pending" and ch["source"] in ("auto_search", "backup")
-            ][:MAX_AUTO_CANDIDATES_PER_SCAN]
-            channels = list(dict.fromkeys(active_and_suspect + pending_auto))
+                for ch in telegram_channels
+                if ch["status"] == "pending"
+                and ch["source"] in ("auto_search", "backup", "discovered")
+            ]
+            channels = list(dict.fromkeys(active_and_suspect + pending_auto))[:max_channels]
 
-        if not channels:
-            return {
-                "canceled": False,
-                "no_channels": True,
-                "accepted": [],
-                "failures": [],
-                "discovered_search": discovered_search,
-                "discovered_backups": [],
-                "m3u_path": config["m3u_path"],
-            }
-
-        progress(15, "Leyendo mensajes de {} canales…".format(len(channels)))
-        messages = client.read_recent_messages(channels=channels)
-        if canceled():
-            return {"canceled": True}
-
-        failures = list(client.failures)
-        failed_channels = {item["channel"] for item in failures}
-        for failure in failures:
-            log("No se pudo leer el canal {}: {}".format(
-                failure["channel"], failure["error"]))
-
-        # Detect backup channels announced inside messages.
-        backup_refs = extract_channel_references(messages)
-        discovered_backups = _register_new_candidates(repo, backup_refs, "backup")
-        if discovered_backups:
-            log("Canales de respaldo detectados: {}".format(", ".join(discovered_backups)))
-
-        urls = extract_links(messages)
-        totals = {channel: 0 for channel in channels}
-        valid = {channel: 0 for channel in channels}
+        failures = []
         accepted_by_url = {}
-        total = len(urls)
 
-        for index, entry in enumerate(urls):
+        if channels:
+            progress(15, "Leyendo mensajes de {} canales…".format(len(channels)))
+            messages = client.read_recent_messages(
+                channels=channels,
+                limit_per_channel=max_messages,
+            )
             if canceled():
-                break
-            source = entry.get("source", "")
-            if source in totals:
-                totals[source] += 1
-            pct = 20 + int((index / max(total, 1)) * 75)
-            progress(pct, "Comprobando enlaces ({}/{})…\n{}".format(
-                index + 1, total, entry["url"][:90]))
+                return {"canceled": True}
 
-            result = check_stream(entry["url"], config["timeout"])
-            if not result["ok"]:
-                continue
+            failures = list(client.failures)
+            failed_channels = {item["channel"] for item in failures}
+            for failure in failures:
+                log("No se pudo leer el canal {}: {}".format(
+                    failure["channel"], failure["error"]))
 
-            if source in valid:
-                valid[source] += 1
+            # Extract, classify and resolve Telegram references (4.1 - 4.5).
+            refs = extract_telegram_references(messages)
+            discovered_backups, discovered_invites = resolve_discovered_references(
+                refs,
+                repo,
+                client,
+                max_depth=max_depth,
+                max_resolve=DEFAULT_MAX_RESOLVE_PER_SCAN,
+            )
+            if discovered_backups:
+                log("Canales públicos resueltos y añadidos como pendientes: {}".format(
+                    ", ".join(discovered_backups)))
+            if discovered_invites:
+                log("Invitaciones privadas detectadas (requieren intervención del usuario): {}".format(
+                    len(discovered_invites)))
 
-            ch_meta = all_channels.get(source, {})
-            reliability = ch_meta.get("validity_rate")
-            score = compute_quality_score(result, channel_reliability=reliability)
-            display_name = ch_meta.get("display_name") or source or "Fuente de vídeo"
+            urls = extract_links(messages)
+            totals = {channel: 0 for channel in channels}
+            valid = {channel: 0 for channel in channels}
+            total = len(urls)
 
-            quality_parts = []
-            if result.get("quality"):
-                quality_parts.append(result["quality"])
-            if result.get("latency_ms"):
-                quality_parts.append("{} ms".format(result["latency_ms"]))
-            quality_label = " · ".join(quality_parts)
+            for index, entry in enumerate(urls):
+                if canceled():
+                    break
+                source = entry.get("source", "")
+                if source in totals:
+                    totals[source] += 1
+                pct = 20 + int((index / max(total, 1)) * 70)
+                progress(pct, "Comprobando enlaces ({}/{})…\n{}".format(
+                    index + 1, total, entry["url"][:90]))
 
-            candidate_entry = {
-                "url": result["url"],
-                "title": entry.get("title") or display_name,
-                "quality": quality_label,
-                "source": source,
-                "group": "FUTBOL",
-                "score": score,
-                "bitrate_kbps": result.get("bitrate_kbps", 0),
-                "latency_ms": result.get("latency_ms", 0),
-            }
-            dedupe_key = result["url"].lower()
-            previous = accepted_by_url.get(dedupe_key)
-            if previous is None or candidate_entry["score"] > previous["score"]:
-                accepted_by_url[dedupe_key] = candidate_entry
+                result = check_stream(entry["url"], config["timeout"])
+                if not result["ok"]:
+                    continue
 
-        # A failed Telegram read is not evidence that the channel is inactive.
-        for channel in channels:
-            if channel not in failed_channels and channel in all_channels:
-                repo.record_evaluation(channel, totals[channel], valid[channel])
-                # Auto-promote discovered candidates that actually delivered working streams.
-                meta = all_channels[channel]
-                if (
-                    meta["status"] == "pending"
-                    and meta["source"] in ("auto_search", "backup")
-                    and valid[channel] > 0
-                ):
-                    repo.set_status(channel, "active")
+                if source in valid:
+                    valid[source] += 1
 
-        transitions = repo.apply_lifecycle(exclude_identifiers=failed_channels)
-        if transitions:
-            log("Cambios de estado por inactividad: {}".format(transitions))
+                ch_meta = all_channels.get(source, {})
+                reliability = ch_meta.get("validity_rate")
+                score = compute_quality_score(result, channel_reliability=reliability)
+                display_name = ch_meta.get("display_name") or source or "Fuente de vídeo"
+
+                if ch_meta.get("category_locked") and ch_meta.get("category"):
+                    category = ch_meta["category"]
+                else:
+                    category, _ = classify_channel(
+                        title=display_name,
+                        text=entry.get("message_text", ""),
+                        source_type="telegram",
+                    )
+
+                quality_parts = []
+                if result.get("quality"):
+                    quality_parts.append(result["quality"])
+                if result.get("latency_ms"):
+                    quality_parts.append("{} ms".format(result["latency_ms"]))
+                quality_label = " · ".join(quality_parts)
+
+                candidate_entry = {
+                    "url": result["url"],
+                    "title": entry.get("title") or display_name,
+                    "quality": quality_label,
+                    "source": source,
+                    "group": category,
+                    "is_radio": category == "RADIOS",
+                    "score": score,
+                    "bitrate_kbps": result.get("bitrate_kbps", 0),
+                    "latency_ms": result.get("latency_ms", 0),
+                }
+                dedupe_key = result["url"].lower()
+                previous = accepted_by_url.get(dedupe_key)
+                if previous is None or candidate_entry["score"] > previous["score"]:
+                    accepted_by_url[dedupe_key] = candidate_entry
+
+            # Record evaluations; never auto-activate pending candidates without explicit user action
+            # except keeping lifecycle safe when read failures happen.
+            for channel in channels:
+                if channel not in failed_channels and channel in all_channels:
+                    repo.record_evaluation(channel, totals[channel], valid[channel])
+
+            transitions = repo.apply_lifecycle(exclude_identifiers=failed_channels)
+            if transitions:
+                log("Cambios de estado por inactividad: {}".format(transitions))
 
         accepted = rank_entries(list(accepted_by_url.values()))
+        futbol_entries = [e for e in accepted if e.get("group") == "FUTBOL"]
+        other_telegram_entries = [e for e in accepted if e.get("group") != "FUTBOL"]
+
         national = []
         radios = []
         if config.get("include_national_tv", True):
-            progress(94, "Verificando televisiones nacionales (TDT)…")
-            national = fetch_spanish_national_channels(timeout=config.get("timeout", 10))
+            progress(92, "Verificando TDT nacionales y autonómicos…")
+            national = fetch_spanish_national_channels(
+                timeout=config.get("timeout", 10),
+                include_regional=config.get("include_regional_tv", True),
+            )
+            for item in national:
+                repo.upsert_catalog_channel(item)
         if config.get("include_national_radios", True):
-            progress(96, "Verificando radios nacionales…")
-            radios = fetch_spanish_radio_channels(timeout=config.get("timeout", 10))
+            progress(95, "Verificando radios…")
+            radios = fetch_spanish_radio_channels(
+                timeout=config.get("timeout", 10),
+                include_regional=False,
+            )
+            for item in radios:
+                repo.upsert_catalog_channel(item)
 
-        combined = national + radios + accepted
+        # Also include any saved worldwide catalog channels (e.g. OTRAS / other countries) with stream_url.
+        saved_other = [
+            {
+                "url": ch["stream_url"],
+                "title": ch["display_name"] or ch["identifier"],
+                "quality": "",
+                "group": ch["category"] or "OTRAS",
+                "tvg_id": ch.get("tvg_id", ""),
+                "tvg_logo": ch.get("tvg_logo", ""),
+                "is_radio": bool(ch.get("is_radio")),
+            }
+            for ch in repo.query_channels(category="OTRAS", status="active", limit=200)
+            if ch.get("stream_url")
+        ]
+
+        combined = national + radios + futbol_entries + other_telegram_entries + saved_other
         if combined:
-            progress(98, "Guardando lista M3U (TDT, RADIOS, FUTBOL)…")
+            progress(98, "Guardando lista M3U (TDT, RADIOS, FUTBOL, OTRAS)…")
             write_m3u(config["m3u_path"], combined)
-            log("M3U creada en {} ({} TDT + {} RADIOS + {} FUTBOL)".format(
-                config["m3u_path"], len(national), len(radios), len(accepted)))
+            log("M3U creada en {} ({} TDT + {} RADIOS + {} FUTBOL + {} OTRAS)".format(
+                config["m3u_path"],
+                len(national),
+                len(radios),
+                len(futbol_entries),
+                len(other_telegram_entries) + len(saved_other),
+            ))
 
         return {
             "canceled": False,
-            "no_channels": False,
+            "no_channels": not channels and not combined,
             "national": national,
             "radios": radios,
             "accepted": accepted,
+            "futbol": futbol_entries,
+            "otras": other_telegram_entries + saved_other,
             "failures": failures,
             "discovered_search": discovered_search,
             "discovered_backups": discovered_backups,
+            "discovered_invites": discovered_invites,
             "m3u_path": config["m3u_path"],
         }
     finally:
