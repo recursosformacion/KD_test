@@ -185,16 +185,29 @@ class DiscoveryAndRankingTests(unittest.TestCase):
                 "name": "Spain",
                 "ambits": [{
                     "name": "Populares",
-                    "channels": [{
-                        "name": "Cadena SER",
-                        "logo": "https://example.org/ser.png",
-                        "options": [{"format": "aac", "url": "https://example.org/ser.aac"}],
-                    }],
+                    "channels": [
+                        {
+                            "name": "Cadena SER",
+                            "logo": "https://example.org/ser.png",
+                            "options": [
+                                {"format": "aac", "url": "https://example.org/ser_403.aac"},
+                                {"format": "mp3", "url": "https://example.org/ser_ok.mp3"},
+                            ],
+                        },
+                        {
+                            "name": "Radio Caída",
+                            "options": [{"format": "aac", "url": "https://example.org/dead_403.aac"}],
+                        },
+                    ],
                 }],
             }]
         }
-        radios = parse_spanish_radio_channels(radio_payload)
+        radios = parse_spanish_radio_channels(
+            radio_payload,
+            probe_fn=lambda url: "403" not in url,
+        )
         self.assertEqual([r["title"] for r in radios], ["Cadena SER"])
+        self.assertEqual(radios[0]["url"], "https://example.org/ser_ok.mp3")
         self.assertEqual(radios[0]["group"], "RADIOS")
 
         with tempfile.TemporaryDirectory() as directory:

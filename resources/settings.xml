@@ -88,6 +88,11 @@
           <default>true</default>
           <control type="toggle"/>
         </setting>
+        <setting id="include_national_radios" type="boolean" label="30015" help="">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle"/>
+        </setting>
         <setting id="lookback_hours" type="integer" label="30013" help="">
           <level>0</level>
           <default>6</default>

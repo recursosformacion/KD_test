@@ -44,6 +44,10 @@ msgctxt "#30014"
 msgid "Include Spanish national TV channels first"
 msgstr "Incluir televisiones nacionales primero (TDT España)"
 
+msgctxt "#30015"
+msgid "Include Spanish national radio stations"
+msgstr "Incluir radios nacionales (RADIOS)"
+
 msgctxt "#30020"
 msgid "Discovery"
 msgstr "Descubrimiento"

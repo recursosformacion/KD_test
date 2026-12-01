@@ -209,7 +209,8 @@ def run_scan(
         if config.get("include_national_tv", True):
             progress(94, "Verificando televisiones nacionales (TDT)…")
             national = fetch_spanish_national_channels(timeout=config.get("timeout", 10))
-            progress(96, "Cargando radios nacionales…")
+        if config.get("include_national_radios", True):
+            progress(96, "Verificando radios nacionales…")
             radios = fetch_spanish_radio_channels(timeout=config.get("timeout", 10))
 
         combined = national + radios + accepted

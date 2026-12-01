@@ -29,11 +29,11 @@ def _probe_url(url, timeout=4):
     """Return True if a stream URL responds with HTTP < 400."""
     for method in ("HEAD", "GET"):
         try:
-            req = Request(
-                url,
-                headers={"User-Agent": "Kodi/21.3", "Accept": "*/*"},
-                method=method,
-            )
+            headers = {"User-Agent": "Kodi/21.3", "Accept": "*/*"}
+            if method == "GET":
+                # Avoid pulling data from continuous audio/video streams.
+                headers["Range"] = "bytes=0-1023"
+            req = Request(url, headers=headers, method=method)
             with urlopen(req, timeout=timeout) as resp:
                 status = getattr(resp, "status", 200)
                 if status < 400:
@@ -100,7 +100,7 @@ def _parse_tdtchannels_payload(payload, ambits, allowed_formats, group_name, pro
             })
 
     if probe_fn is not None and len(raw_items) > 1:
-        with ThreadPoolExecutor(max_workers=8) as pool:
+        with ThreadPoolExecutor(max_workers=12) as pool:
             resolved_urls = list(pool.map(lambda it: _pick_working_url(it["urls"], probe_fn), raw_items))
     else:
         resolved_urls = [_pick_working_url(it["urls"], probe_fn) for it in raw_items]
@@ -173,11 +173,14 @@ def fetch_spanish_national_channels(timeout=10):
 
 
 def fetch_spanish_radio_channels(timeout=10):
-    """Download and return Spanish national radio channels ('RADIOS')."""
+    """Download, verify and return working Spanish national radio channels ('RADIOS')."""
     try:
         payload = _fetch_json(TDTCHANNELS_RADIO_JSON, timeout)
-        radios = parse_spanish_radio_channels(payload, probe_fn=None)
-        log("Radios nacionales cargadas: {}".format(len(radios)))
+        radios = parse_spanish_radio_channels(
+            payload,
+            probe_fn=lambda u: _probe_url(u, timeout=min(5, timeout)),
+        )
+        log("Radios nacionales verificadas: {}".format(len(radios)))
         return radios
     except Exception as exc:
         log("No se pudieron cargar las radios nacionales: {}".format(exc))

@@ -77,6 +77,7 @@ def load_config(addon):
         "auto_discover": _parse_bool(addon.getSetting("auto_discover"), True),
         "auto_scan_on_startup": _parse_bool(addon.getSetting("auto_scan_on_startup"), True),
         "include_national_tv": _parse_bool(addon.getSetting("include_national_tv"), True),
+        "include_national_radios": _parse_bool(addon.getSetting("include_national_radios"), True),
         "lookback_hours": lookback_hours,
         "timeout": timeout,
         "m3u_path": configured_path,

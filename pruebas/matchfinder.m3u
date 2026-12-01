@@ -59,14 +59,10 @@ https://playerservices.streamtheworld.com/api/livestream-redirect/CADENASERAAC.a
 https://flucast09-h-cloud.flumotion.com/cope/net1.aac
 #EXTINF:-1 tvg-id="OndaCero.Radio" tvg-logo="https://graph.facebook.com/ondacero/picture?width=200&height=200" group-title="RADIOS",Onda Cero
 https://radio-atres-live.ondacero.es/api/livestream-redirect/OCAAC.aac
-#EXTINF:-1 tvg-id="RNE.Radio" tvg-logo="https://graph.facebook.com/radionacionalrne/picture?width=200&height=200" group-title="RADIOS",Radio Nacional
-https://rtvelivestream.rtve.es/rtvesec/rne/rne_r1_main.m3u8
 #EXTINF:-1 tvg-id="esRadio.Radio" tvg-logo="https://graph.facebook.com/esradio/picture?width=200&height=200" group-title="RADIOS",esRadio
 https://libertaddigital-radio-live1.flumotion.com/libertaddigital/ld-live1-high.aac
 #EXTINF:-1 tvg-id="Marca.Radio" tvg-logo="https://graph.facebook.com/RadioMARCA/picture?width=200&height=200" group-title="RADIOS",Radio Marca
 https://playerservices.streamtheworld.com/api/livestream-redirect/RADIOMARCA_NACIONALAAC.aac
-#EXTINF:-1 tvg-id="RNE5.Radio" tvg-logo="https://pbs.twimg.com/profile_images/2116820353640964096/JDGVKMUL_200x200.jpg" group-title="RADIOS",Radio 5 RNE
-https://rtvelivestream.rtve.es/rtvesec/rne/rne_r5_madrid_main.m3u8
 #EXTINF:-1 tvg-id="RAC1.Radio" tvg-logo="https://graph.facebook.com/rac1oficial/picture?width=200&height=200" group-title="RADIOS",RAC1
 https://playerservices.streamtheworld.com/api/livestream-redirect/RAC_1.mp3
 #EXTINF:-1 tvg-id="CATRadio.Radio" tvg-logo="https://graph.facebook.com/catradio/picture?width=200&height=200" group-title="RADIOS",Catalunya Ràdio
@@ -97,8 +93,6 @@ https://playerservices.streamtheworld.com/api/livestream-redirect/CADENADIALAAC.
 https://rockfm-cope.flumotion.com/playlist.m3u8
 #EXTINF:-1 tvg-id="EuropaFM.Radio" tvg-logo="https://graph.facebook.com/tueuropafm/picture?width=200&height=200" group-title="RADIOS",Europa FM
 https://radio-atres-live.ondacero.es/api/livestream-redirect/EFMAAC.aac
-#EXTINF:-1 tvg-id="RNE3.Radio" tvg-logo="https://graph.facebook.com/radio3/picture?width=200&height=200" group-title="RADIOS",Radio 3 RNE
-https://rtvelivestream.rtve.es/rtvesec/rne/rne_r3_main.m3u8
 #EXTINF:-1 tvg-id="Radiole.Radio" tvg-logo="https://graph.facebook.com/radiole/picture?width=200&height=200" group-title="RADIOS",Radiolé
 https://playerservices.streamtheworld.com/api/livestream-redirect/RADIOLEAAC.aac
 #EXTINF:-1 tvg-id="HitFM.Radio" tvg-logo="https://graph.facebook.com/hitfm.es/picture?width=200&height=200" group-title="RADIOS",Hit FM
@@ -117,8 +111,6 @@ https://playerservices.streamtheworld.com/api/livestream-redirect/CADENADIAL_02A
 https://playerservices.streamtheworld.com/api/livestream-redirect/RAC105AAC.aac
 #EXTINF:-1 tvg-id="TeleTaxi.Radio" tvg-logo="https://graph.facebook.com/radioteletaxi/picture?width=200&height=200" group-title="RADIOS",Radio TeleTaxi
 https://mdstrm.com/audio/697382c0662b3e30d30e12a4/live.m3u8
-#EXTINF:-1 tvg-id="RNEClasica.Radio" tvg-logo="https://graph.facebook.com/radioclasicartve/picture?width=200&height=200" group-title="RADIOS",Radio Clásica RNE
-https://rtvelivestream.rtve.es/rtvesec/rne/rne_r2_main.m3u8
 #EXTINF:-1 tvg-logo="https://graph.facebook.com/ondamadridradio/picture?width=200&height=200" group-title="RADIOS",Onda Madrid Deportes
 https://live.telemadrid.cross-media.es/6389770485112/eu-central-1/6416060453001/eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJob3N0IjoiajI5YjgyLmVncmVzcy5haGc3NmwiLCJhY2NvdW50X2lkIjoiNjQxNjA2MDQ1MzAwMSIsImVobiI6ImxpdmUudGVsZW1hZHJpZC5jcm9zcy1tZWRpYS5lcyIsImlzcyI6ImJsaXZlLXBsYXliYWNrLXNvdXJjZS1hcGkiLCJzdWIiOiJwYXRobWFwdG9rZW4iLCJhdWQiOlsiNjQxNjA2MDQ1MzAwMSJdLCJqdGkiOiI2Mzg5NzcwNDg1MTEyIn0.MZsybG7gZngXIa5TKgjC4kKqA5hzM_oyShyMLKKaohQ/playlist-hls-dvr.m3u8
 #EXTINF:-1 tvg-logo="https://graph.facebook.com/ValenciaCF/picture?width=200&height=200" group-title="RADIOS",Valencia CF Radio

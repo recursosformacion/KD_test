@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.7.0" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.7.1" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.7.0: verifica enlaces alternativos de TDT (soluciona La 1/La 2), añade radios nacionales y agrupa el M3U en TDT, RADIOS y FUTBOL.</news>
+    <news>0.7.1: verifica la disponibilidad de las radios nacionales y separa el ajuste include_national_radios de include_national_tv.</news>
   </extension>
 </addon>
