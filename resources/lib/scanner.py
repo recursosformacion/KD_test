@@ -147,12 +147,36 @@ def resolve_discovered_references(
     return added_candidates, invites_recorded
 
 
+def _cached_catalog_m3u_entries(repo, category):
+    """Build M3U entries from already-saved catalog channels in SQLite."""
+    rows = repo.query_channels(category=category, playable_only=True, status="active", limit=500)
+    entries = []
+    for ch in rows:
+        is_radio = bool(ch.get("is_radio")) or category == "RADIOS"
+        region = (ch.get("region") or "").strip()
+        if category == "TDT" and region:
+            group = "TDT - {}".format(region)
+        else:
+            group = category
+        entries.append({
+            "url": ch["stream_url"],
+            "title": ch.get("display_name") or ch["identifier"],
+            "quality": "",
+            "group": group,
+            "tvg_id": ch.get("tvg_id", ""),
+            "tvg_logo": ch.get("tvg_logo", ""),
+            "is_radio": is_radio,
+        })
+    return entries
+
+
 def run_scan(
     config,
     repo,
     gui=None,
     interactive=True,
     channels_override=None,
+    refresh_tdt_radios=False,
     on_progress=None,
     is_canceled=None,
 ):
@@ -328,21 +352,29 @@ def run_scan(
         national = []
         radios = []
         if config.get("include_national_tv", True):
-            progress(92, "Verificando TDT nacionales y autonómicos…")
-            national = fetch_spanish_national_channels(
-                timeout=config.get("timeout", 10),
-                include_regional=config.get("include_regional_tv", True),
-            )
-            for item in national:
-                repo.upsert_catalog_channel(item)
+            cached_tdt = _cached_catalog_m3u_entries(repo, "TDT")
+            if refresh_tdt_radios or not cached_tdt:
+                progress(92, "Verificando TDT nacionales y autonómicos…")
+                national = fetch_spanish_national_channels(
+                    timeout=config.get("timeout", 10),
+                    include_regional=config.get("include_regional_tv", True),
+                )
+                for item in national:
+                    repo.upsert_catalog_channel(item)
+            else:
+                national = cached_tdt
         if config.get("include_national_radios", True):
-            progress(95, "Verificando radios…")
-            radios = fetch_spanish_radio_channels(
-                timeout=config.get("timeout", 10),
-                include_regional=False,
-            )
-            for item in radios:
-                repo.upsert_catalog_channel(item)
+            cached_radios = _cached_catalog_m3u_entries(repo, "RADIOS")
+            if refresh_tdt_radios or not cached_radios:
+                progress(95, "Verificando radios…")
+                radios = fetch_spanish_radio_channels(
+                    timeout=config.get("timeout", 10),
+                    include_regional=False,
+                )
+                for item in radios:
+                    repo.upsert_catalog_channel(item)
+            else:
+                radios = cached_radios
 
         # Also include any saved worldwide catalog channels (e.g. OTRAS / other countries) with stream_url.
         saved_other = [

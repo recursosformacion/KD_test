@@ -712,6 +712,27 @@ class ChannelRepository:
                 db.execute("SELECT * FROM keyword_sets WHERE name = ?", (clean_name,)).fetchone()
             )
 
+    def add_words_to_keyword_set(self, name, extra_words):
+        """Append words to any existing keyword set (built-in or custom)."""
+        clean_name = (name or "").strip()
+        now = _iso()
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM keyword_sets WHERE name = ?",
+                (clean_name,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Conjunto de palabras clave no encontrado: {}".format(clean_name))
+            current = self._keyword_set_row(row)["keywords"]
+            merged = _dedupe_keywords(current + list(extra_words or []))
+            db.execute(
+                "UPDATE keyword_sets SET keywords_json = ?, updated_at = ? WHERE id = ?",
+                (json.dumps(merged, ensure_ascii=False), now, row["id"]),
+            )
+            return self._keyword_set_row(
+                db.execute("SELECT * FROM keyword_sets WHERE id = ?", (row["id"],)).fetchone()
+            )
+
     def set_keyword_set_enabled(self, name, enabled):
         clean_name = (name or "").strip()
         now = _iso()

@@ -219,6 +219,10 @@ class WorldwideAndTelegramTests(unittest.TestCase):
             self.assertEqual(len(repo.query_channels(favorites_only=True)), 1)
             self.assertEqual(repo.get_channel("es_la1")["status"], "active")
 
+            # Adding words to a built-in keyword set works without error
+            updated_set = repo.add_words_to_keyword_set("BARÇA", ["FCB direct"])
+            self.assertIn("FCB direct", updated_set["keywords"])
+
     def test_spanish_regional_tdt_and_worldwide_m3u_provider_registry(self):
         tdt_payload = {
             "countries": [{

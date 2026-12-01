@@ -86,7 +86,8 @@ def _channel_label(channel):
 # --- Main menu (actions-first: viewing happens in Kodi TV / Radio via IPTV Simple) ---
 
 def main_menu():
-    add_item("Actualizar catálogo y generar M3U (TV y Radio)", action_url("scan"), is_folder=False)
+    add_item("Buscar y verificar Fútbol (rápido)", action_url("scan"), is_folder=False)
+    add_item("Actualizar TDT y Radios (TDTChannels)", action_url("refresh_tdt"), is_folder=False)
     add_item("Explorar / añadir canales del mundo", action_url("world_search"), is_folder=False)
     add_item("Descubrir canales nuevos en Telegram", action_url("discover"), is_folder=False)
     add_item("Gestión de canales", action_url("channels"), is_folder=False)
@@ -437,7 +438,7 @@ def manage_keyword_sets():
             [
                 "Activar / desactivar conjuntos para búsqueda automática",
                 "Crear conjunto personalizado (palabra a palabra)",
-                "Ver o eliminar conjuntos personalizados",
+                "Ver o editar conjuntos guardados",
             ],
         )
         if action == 0:
@@ -466,26 +467,28 @@ def manage_keyword_sets():
         elif action == 1:
             _create_custom_keyword_set(repo)
         elif action == 2:
-            custom_sets = [s for s in sets if not s["is_builtin"]]
-            if not custom_sets:
-                notify("Todavía no tienes conjuntos personalizados.")
+            if not sets:
+                notify("No hay conjuntos de palabras clave guardados.")
                 return
             labels = [
-                "{} — {}".format(s["name"], ", ".join(s["keywords"][:4]))
-                for s in custom_sets
+                "{} ({} palabras) — {}".format(
+                    s["name"],
+                    len(s["keywords"]),
+                    ", ".join(s["keywords"][:3]),
+                )
+                for s in sets
             ]
-            idx = xbmcgui.Dialog().select("Conjuntos personalizados", labels)
+            idx = xbmcgui.Dialog().select("Conjuntos de palabras clave", labels)
             if idx < 0:
                 return
-            chosen_set = custom_sets[idx]
-            sub = xbmcgui.Dialog().select(
-                chosen_set["name"],
-                [
-                    "Ver palabras ({})".format(len(chosen_set["keywords"])),
-                    "Añadir más palabras",
-                    "Eliminar conjunto",
-                ],
-            )
+            chosen_set = sets[idx]
+            sub_options = [
+                "Ver palabras ({})".format(len(chosen_set["keywords"])),
+                "Añadir más palabras",
+            ]
+            if not chosen_set["is_builtin"]:
+                sub_options.append("Eliminar conjunto")
+            sub = xbmcgui.Dialog().select(chosen_set["name"], sub_options)
             if sub == 0:
                 xbmcgui.Dialog().ok(chosen_set["name"], "\n".join(chosen_set["keywords"]))
             elif sub == 1:
@@ -499,13 +502,9 @@ def manage_keyword_sets():
                         break
                     extra.append(word)
                 if extra:
-                    repo.save_keyword_set(
-                        chosen_set["name"],
-                        chosen_set["keywords"] + extra,
-                        enabled=chosen_set["enabled"],
-                    )
+                    repo.add_words_to_keyword_set(chosen_set["name"], extra)
                     notify("Conjunto '{}' actualizado.".format(chosen_set["name"]))
-            elif sub == 2:
+            elif sub == 2 and not chosen_set["is_builtin"]:
                 if xbmcgui.Dialog().yesno(
                     "Eliminar conjunto",
                     "¿Eliminar el conjunto '{}'?".format(chosen_set["name"]),
@@ -722,50 +721,70 @@ def manage_channel(channel):
         notify("No se pudo actualizar: {}".format(exc), icon=xbmcgui.NOTIFICATION_ERROR)
 
 
+def _pick_and_manage(title, channels):
+    if not channels:
+        notify("No hay canales en este grupo.")
+        return
+    labels = []
+    for channel in channels[:150]:
+        label = channel["display_name"] or channel["identifier"]
+        rate = channel["validity_rate"]
+        subs = channel.get("subscribers") or 0
+        subs_txt = " · {} suscr.".format(subs) if subs else ""
+        suffix = " — {:.0f}% válidos".format(rate * 100) if rate is not None else ""
+        labels.append("{} [{}]{}{}".format(label, STATUS_LABELS[channel["status"]], subs_txt, suffix))
+    chosen = xbmcgui.Dialog().select(title, labels)
+    if chosen >= 0:
+        manage_channel(channels[chosen])
+
+
 def manage_channels():
     try:
         repo = repository()
-        channels = repo.list_channels()
+        all_channels = repo.list_channels()
+        futbol_tg = [
+            ch for ch in all_channels
+            if ch.get("category") == "FUTBOL" or ch.get("source_type") in ("telegram", "manual")
+        ]
+        tdt_list = [ch for ch in all_channels if ch.get("category") == "TDT"]
+        radio_list = [ch for ch in all_channels if ch.get("category") == "RADIOS"]
+        other_list = [
+            ch for ch in all_channels
+            if ch.get("category") == "OTRAS" and ch.get("source_type") not in ("telegram", "manual")
+        ]
+
         selected = xbmcgui.Dialog().select(
-            "Gestionar canales — {} registrados".format(len(channels)),
+            "Gestión de canales — ¿qué quieres gestionar?",
             [
+                "Canales de Fútbol / Telegram ({})".format(len(futbol_tg)),
+                "Canales de TDT ({})".format(len(tdt_list)),
+                "Emisoras de Radio ({})".format(len(radio_list)),
+                "Otras cadenas ({})".format(len(other_list)),
+                "Añadir canal de Telegram directamente a activos",
+                "Añadir candidato de Telegram a pendientes",
                 "Buscar canales en Telegram por palabras clave",
-                "Añadir canal directamente a activos",
-                "Añadir candidato a pendientes",
-                "Consultar canales registrados",
             ],
         )
         if selected == 0:
-            discover_channels_interactive()
-            return
-        if selected == 1:
+            _pick_and_manage("Canales de Fútbol / Telegram", futbol_tg)
+        elif selected == 1:
+            _pick_and_manage("Canales de TDT", tdt_list)
+        elif selected == 2:
+            _pick_and_manage("Emisoras de Radio", radio_list)
+        elif selected == 3:
+            _pick_and_manage("Otras cadenas", other_list)
+        elif selected == 4:
             add_channel(False)
-            return
-        if selected == 2:
+        elif selected == 5:
             add_channel(True)
-            return
-        if selected != 3:
-            return
-        if not channels:
-            notify("El catálogo está vacío.")
-            return
-        labels = []
-        for channel in channels[:100]:
-            label = channel["display_name"] or channel["identifier"]
-            rate = channel["validity_rate"]
-            subs = channel.get("subscribers") or 0
-            subs_txt = " · {} suscr.".format(subs) if subs else ""
-            suffix = " — {:.0f}% válidos".format(rate * 100) if rate is not None else ""
-            labels.append("{} [{}]{}{}".format(label, STATUS_LABELS[channel["status"]], subs_txt, suffix))
-        chosen = xbmcgui.Dialog().select("Canales registrados", labels)
-        if chosen >= 0:
-            manage_channel(channels[chosen])
+        elif selected == 6:
+            discover_channels_interactive()
     except Exception as exc:
         log("Error al gestionar canales: {}".format(exc), xbmc.LOGERROR)
         notify("Error en el catálogo: {}".format(exc), icon=xbmcgui.NOTIFICATION_ERROR)
 
 
-def scan(channels_override=None):
+def scan(channels_override=None, refresh_tdt_radios=False):
     config = load_config(ADDON)
     if not config["api_id"] or not config["api_hash"] or not config["phone"]:
         notify("Configura api_id, api_hash y teléfono en Ajustes.", icon=xbmcgui.NOTIFICATION_WARNING)
@@ -774,7 +793,8 @@ def scan(channels_override=None):
 
     repo = ChannelRepository(config["channel_db_path"])
     progress = xbmcgui.DialogProgress()
-    progress.create("MatchFinder", "Actualizando catálogo y enlaces…")
+    heading = "Actualizando TDT y Radios…" if refresh_tdt_radios else "Buscando y verificando Fútbol…"
+    progress.create("MatchFinder", heading)
     try:
         summary = run_scan(
             config,
@@ -782,6 +802,7 @@ def scan(channels_override=None):
             gui=xbmcgui,
             interactive=True,
             channels_override=channels_override,
+            refresh_tdt_radios=refresh_tdt_radios,
             on_progress=lambda pct, msg: progress.update(pct, msg),
             is_canceled=progress.iscanceled,
         )
@@ -868,7 +889,9 @@ def run():
     elif action == "admin":
         admin_menu()
     elif action == "scan":
-        scan()
+        scan(refresh_tdt_radios=False)
+    elif action == "refresh_tdt":
+        scan(refresh_tdt_radios=True)
     elif action == "discover":
         discover_channels_interactive()
     elif action == "keywords":
