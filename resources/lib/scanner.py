@@ -257,6 +257,13 @@ def run_scan(
 
             # Extract, classify and resolve Telegram references (4.1 - 4.5).
             refs = extract_telegram_references(messages)
+            # Follow public/private message URLs only if the existing account can read them.
+            # No invite acceptance, group joining or access-control bypass is attempted.
+            linked_messages = client.read_linked_messages(refs, max_links=30)
+            if linked_messages:
+                messages.extend(linked_messages)
+                refs = extract_telegram_references(messages)
+                log("Publicaciones enlazadas accesibles leídas: {}".format(len(linked_messages)))
             discovered_backups, discovered_invites = resolve_discovered_references(
                 refs,
                 repo,
