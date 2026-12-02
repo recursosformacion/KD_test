@@ -858,6 +858,22 @@ class ChannelRepository:
                   1 if auto_activate and cat == "FUTBOL" and availability in ("hls", "direct_stream") else 0))
             return dict(db.execute("SELECT * FROM stream_candidates WHERE url = ?", (clean_url,)).fetchone())
 
+    def activate_verified_pending_stream_candidates(self, category="FUTBOL"):
+        """Promote previously pending candidates already verified as playable streams.
+
+        This is a safe one-time/backfill operation on every scan: explicit user
+        choices (disabled/rejected) are never changed, and web/unknown URLs stay pending.
+        """
+        cat = normalize_category(category) if category else "FUTBOL"
+        with self._connect() as db:
+            cursor = db.execute(
+                "UPDATE stream_candidates SET status = 'active' "
+                "WHERE category = ? AND status = 'pending' "
+                "AND availability IN ('hls', 'direct_stream')",
+                (cat,),
+            )
+            return cursor.rowcount
+
     def list_stream_candidates(self, category=None, status=None, limit=500):
         clauses, args = [], []
         if category:
