@@ -424,11 +424,6 @@ def run_scan(
                     best = best_by_channel.get(channel)
                     if best:
                         repo.update_availability(channel, best["availability"], stream_url=best["url"])
-                        # A source that has delivered a verified stream is no longer
-                        # an unverified pending source. Never override archived/suspect
-                        # states or any other explicit channel-management decision.
-                        if meta.get("status") == "pending":
-                            repo.set_status(channel, "active")
 
             transitions = repo.apply_lifecycle(exclude_identifiers=failed_channels)
             if transitions:
@@ -444,22 +439,19 @@ def run_scan(
             if rejection_counts:
                 log("Resumen de enlaces descartados: {}".format(rejection_counts))
 
-        # Backfill valid streams discovered by older addon versions. This makes
-        # verified pending emissions available to the M3U without user-by-user activation.
-        promoted_legacy = repo.activate_verified_pending_stream_candidates("FUTBOL")
-        if promoted_legacy:
-            log("Emisiones de Fútbol verificadas recuperadas de pendientes: {}".format(promoted_legacy))
-
         accepted = rank_entries(list(accepted_by_url.values()))
-        pending_futbol = repo.list_stream_candidates(category="FUTBOL", status="pending", limit=2000)
-        active_futbol = repo.list_stream_candidates(category="FUTBOL", status="active", limit=2000)
-        log("Fútbol: {} direcciones pendientes, {} activas; {} enlaces web aceptados en esta pasada.".format(
-            len(pending_futbol), len(active_futbol), len(accepted_by_url)))
-        # Only user-activated stream candidates are exported to the football M3U group.
+        # Export all discovered URLs that could plausibly be media streams.
+        # Availability and old manual status flags do not gate the M3U: Simple IPTV
+        # Client is where the user tests playback. Clearly identified web pages and
+        # invalid HTML destinations are excluded because they are not stream URLs.
+        all_futbol_candidates = repo.list_stream_candidates(category="FUTBOL", limit=2000)
         saved_futbol = [
-            item for item in repo.list_stream_candidates(category="FUTBOL", status="active", limit=500)
-            if item.get("availability") in ("hls", "direct_stream")
+            item for item in all_futbol_candidates
+            if item.get("availability") not in ("web_platform", "invalid_html")
         ]
+        log("Fútbol: {} direcciones candidatas exportadas a M3U ({} páginas web/HTML excluidas).".format(
+            len(saved_futbol),
+            len(all_futbol_candidates) - len(saved_futbol)))
         futbol_entries = [{
             "url": item["url"],
             "title": item.get("title") or item["url"],
@@ -542,8 +534,6 @@ def run_scan(
             "radios": radios,
             "accepted": accepted,
             "futbol": futbol_entries,
-            "pending_futbol": pending_futbol,
-            "active_futbol": active_futbol,
             "messages_read": len(messages) if channels else 0,
             "sources_scanned": len(channels),
             "links_found": len(urls) if channels else 0,
