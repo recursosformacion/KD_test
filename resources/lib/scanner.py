@@ -375,6 +375,7 @@ def run_scan(
                     category=category,
                     availability=result.get("availability", "unknown"),
                     error="",
+                    auto_activate=(category == "FUTBOL"),
                 )
                 dedupe_key = result["url"].lower()
                 previous = accepted_by_url.get(dedupe_key)
