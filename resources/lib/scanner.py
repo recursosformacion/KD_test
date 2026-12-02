@@ -440,18 +440,14 @@ def run_scan(
                 log("Resumen de enlaces descartados: {}".format(rejection_counts))
 
         accepted = rank_entries(list(accepted_by_url.values()))
-        # Export all discovered URLs that could plausibly be media streams.
-        # Availability and old manual status flags do not gate the M3U: Simple IPTV
-        # Client is where the user tests playback. Clearly identified web pages and
-        # invalid HTML destinations are excluded because they are not stream URLs.
-        # This deliberately keeps pending, disabled and previously rejected candidates
-        # in the export: MatchFinder no longer asks the user to curate this list.
+        # Export ONLY verified playable media streams (HLS or direct video/audio) to M3U.
+        # Web pages, betting/spam links, unavailable URLs and unverified links are excluded.
         all_futbol_candidates = repo.list_stream_candidates(category="FUTBOL", limit=2000)
         saved_futbol = [
             item for item in all_futbol_candidates
-            if item.get("availability") not in ("web_platform", "invalid_html")
+            if item.get("availability") in ("hls", "direct_stream")
         ]
-        log("Fútbol: {} direcciones candidatas exportadas a M3U ({} páginas web/HTML excluidas).".format(
+        log("Fútbol: {} emisiones verificadas exportadas a M3U ({} descartadas por no ser flujo multimedia).".format(
             len(saved_futbol),
             len(all_futbol_candidates) - len(saved_futbol)))
         futbol_entries = [{

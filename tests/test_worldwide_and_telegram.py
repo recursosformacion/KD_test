@@ -360,10 +360,14 @@ class WorldwideAndTelegramTests(unittest.TestCase):
         self.assertTrue(is_web_platform_url("https://www.atresplayer.com/directos/antena3/"))
         self.assertFalse(is_web_platform_url("https://cdn.example.org/live.m3u8"))
 
-        # Localhost/unsafe URLs are rejected as invalid_html
+        # Localhost/unsafe URLs and betting/spam domains are rejected as invalid_html
         res = check_stream("http://127.0.0.1/live.m3u8", timeout=2)
         self.assertFalse(res["ok"])
         self.assertEqual(res["availability"], "invalid_html")
+
+        spam_res = check_stream("https://roobet.com/?ref=Test0002", timeout=2)
+        self.assertFalse(spam_res["ok"])
+        self.assertEqual(spam_res["availability"], "invalid_html")
 
     def test_kodi_omega_compatibility_and_legacy_db_migration(self):
         # 1. Pure-Python asyncio protection active
