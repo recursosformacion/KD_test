@@ -34,3 +34,7 @@ Addon de Kodi con catálogo mundial de televisión, radio, fútbol y otras caden
 - Las páginas web, plataformas no verificables y enlaces no disponibles permanecen pendientes y no se exportan como emisiones reproducibles.
 - La activación automática solo promociona candidatos pendientes. Los estados elegidos manualmente (`disabled` y `rejected`) se conservan en los escaneos posteriores.
 - La comprobación técnica no garantiza que el canal vaya a reproducirse correctamente en Kodi; esa verificación requiere probar la reproducción.
+
+## Recuperación de emisiones anteriores (0.9.5)
+
+Al iniciar un escaneo, MatchFinder promociona a activas las emisiones de Fútbol que ya estaban verificadas como HLS o flujo directo y seguían pendientes por versiones anteriores. No modifica emisiones desactivadas o descartadas ni direcciones web/no verificadas. Si existe al menos una emisión activa reproducible, la M3U incluye el grupo `FUTBOL` y lo ordena en primer lugar.
