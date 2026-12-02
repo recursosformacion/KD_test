@@ -836,7 +836,7 @@ class ChannelRepository:
                 INSERT INTO stream_candidates(
                     url, title, source_channel, category, availability, status,
                     discovered_at, last_checked_at, last_error
-                ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN 'active' ELSE 'pending' END, ?, ?, ?)
                 ON CONFLICT(url) DO UPDATE SET
                     title = CASE WHEN excluded.title != '' THEN excluded.title ELSE stream_candidates.title END,
                     source_channel = CASE WHEN excluded.source_channel != '' THEN excluded.source_channel ELSE stream_candidates.source_channel END,
@@ -852,8 +852,10 @@ class ChannelRepository:
                         ELSE stream_candidates.status
                     END
             """, (clean_url, (title or "").strip(), (source_channel or "").strip(),
-                  cat, availability, now, now, (error or "")[:500],
-                  1 if auto_activate and cat == "FUTBOL" else 0))
+                  cat, availability,
+                  1 if auto_activate and cat == "FUTBOL" and availability in ("hls", "direct_stream") else 0,
+                  now, now, (error or "")[:500],
+                  1 if auto_activate and cat == "FUTBOL" and availability in ("hls", "direct_stream") else 0))
             return dict(db.execute("SELECT * FROM stream_candidates WHERE url = ?", (clean_url,)).fetchone())
 
     def list_stream_candidates(self, category=None, status=None, limit=500):
