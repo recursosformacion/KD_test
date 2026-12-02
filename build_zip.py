@@ -26,12 +26,13 @@ shutil.copytree(ROOT, staging, ignore=ignore)
 vendor = staging / "resources" / "lib" / "vendor"
 subprocess.check_call([
     sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
-    "--no-compile", "--target", str(vendor), "Telethon==1.42.0",
+    "--no-compile", "--target", str(vendor), "Telethon==1.42.0", "segno==1.6.1",
 ])
 for cache in vendor.rglob("__pycache__"):
     shutil.rmtree(cache, ignore_errors=True)
 
 assert (vendor / "telethon").is_dir()
+assert (vendor / "segno").is_dir()
 for dependency in ("pyaes", "rsa", "pyasn1"):
     assert any(vendor.glob(dependency + "*")), dependency
 

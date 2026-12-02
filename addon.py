@@ -15,6 +15,8 @@ import xbmcplugin
 from resources.lib.catalog_sources import CatalogRegistry
 from resources.lib.classifier import CATEGORIES, CATEGORY_LABELS, TOPICS
 from resources.lib.config import load_config
+from resources.lib.match_schedule import fetch_upcoming_matches
+from resources.lib.qr_helper import generate_qr_png
 from resources.lib.scanner import run_scan
 from resources.lib.storage.channel_repository import ChannelRepository
 from resources.lib.telegram_client import TelegramError, TelegramSource
@@ -87,12 +89,13 @@ def _channel_label(channel):
 
 def main_menu():
     add_item("Buscar y verificar Fútbol (rápido)", action_url("scan"), is_folder=False)
+    add_item("Agenda de partidos (horarios hoy / próximos)", action_url("schedule"), is_folder=False)
     add_item("Actualizar TDT y Radios (TDTChannels)", action_url("refresh_tdt"), is_folder=False)
     add_item("Explorar / añadir canales del mundo", action_url("world_search"), is_folder=False)
     add_item("Descubrir canales nuevos en Telegram", action_url("discover"), is_folder=False)
     add_item("Gestión de canales", action_url("channels"), is_folder=False)
     add_item("Gestionar palabras clave de búsqueda", action_url("keywords"), is_folder=False)
-    add_item("Invitaciones privadas detectadas", action_url("invites"), is_folder=False)
+    add_item("Invitaciones privadas detectadas (QR)", action_url("invites"), is_folder=False)
     add_item("Mostrar ubicación de la lista M3U", action_url("show"), is_folder=False)
     add_item("Configuración del addon", action_url("settings"), is_folder=False)
     xbmcplugin.endOfDirectory(HANDLE)
@@ -516,8 +519,100 @@ def manage_keyword_sets():
         notify("Error en palabras clave: {}".format(exc), icon=xbmcgui.NOTIFICATION_ERROR)
 
 
+class _QRInviteDialog(xbmcgui.WindowDialog):
+    """Simple Kodi overlay showing a scannable QR code for a Telegram invite."""
+
+    def __init__(self, image_path, url, source_channel):
+        super().__init__()
+        self.mark_dismissed = False
+        # Centered coordinates on Kodi's 1280x720 virtual grid.
+        self.addControl(xbmcgui.ControlLabel(
+            240, 40, 800, 40,
+            "Escanea este QR con el móvil para abrir la invitación en Telegram",
+            alignment=2,
+        ))
+        self.addControl(xbmcgui.ControlImage(440, 100, 400, 400, image_path))
+        self.addControl(xbmcgui.ControlLabel(
+            180, 520, 920, 35,
+            "{}  (desde {})".format(url, source_channel or "Telegram"),
+            alignment=2,
+        ))
+        self.btn_close = xbmcgui.ControlButton(
+            360, 580, 240, 50, "Cerrar", alignment=2 | 4
+        )
+        self.btn_dismiss = xbmcgui.ControlButton(
+            680, 580, 280, 50, "Marcar como revisada", alignment=2 | 4
+        )
+        self.addControl(self.btn_close)
+        self.addControl(self.btn_dismiss)
+        self.btn_close.controlRight(self.btn_dismiss)
+        self.btn_dismiss.controlLeft(self.btn_close)
+        self.setFocus(self.btn_close)
+
+    def onControl(self, control):
+        if control == self.btn_dismiss:
+            self.mark_dismissed = True
+            self.close()
+        elif control == self.btn_close:
+            self.close()
+
+    def onAction(self, action):
+        # Close on Backspace / Escape / NavBack
+        if action.getId() in (9, 10, 92, 110):
+            self.close()
+
+
+def show_match_schedule():
+    choice = xbmcgui.Dialog().select(
+        "Agenda de partidos — ¿qué quieres consultar?",
+        [
+            "Partidos del FC Barcelona",
+            "Todos los partidos de hoy y próximos (ligas principales)",
+            "Buscar por equipo o competición",
+        ],
+    )
+    if choice < 0:
+        return
+    team_filter = ""
+    if choice == 0:
+        team_filter = "Barcelona"
+    elif choice == 2:
+        team_filter = (xbmcgui.Dialog().input(
+            "Equipo o competición (ej. Real Madrid, Champions)",
+            type=xbmcgui.INPUT_ALPHANUM,
+        ) or "").strip()
+        if not team_filter:
+            return
+
+    progress = xbmcgui.DialogProgress()
+    progress.create("MatchFinder", "Consultando horarios de partidos…")
+    try:
+        matches = fetch_upcoming_matches(team_filter=team_filter, timeout=10)
+    finally:
+        progress.close()
+
+    if not matches:
+        notify("No hay partidos programados encontrados para ese filtro.")
+        return
+
+    labels = [
+        "{} · {} — {} [{}]".format(
+            m["kickoff_local"] or "Próximo",
+            m["league"],
+            m["name"],
+            "EN DIRECTO" if m["state"] == "in" else (m["status_detail"] or "Programado"),
+        )
+        for m in matches[:60]
+    ]
+    xbmcgui.Dialog().select(
+        "Agenda ({} partido(s) · hora local)".format(len(matches)),
+        labels,
+    )
+
+
 def show_invites():
-    repo = repository()
+    config = load_config(ADDON)
+    repo = ChannelRepository(config["channel_db_path"])
     invites = repo.list_invites(status="pending_user")
     if not invites:
         notify("No hay invitaciones privadas pendientes.")
@@ -527,12 +622,27 @@ def show_invites():
         for inv in invites
     ]
     idx = xbmcgui.Dialog().select(
-        "Invitaciones privadas (requieren unirse manualmente en Telegram)",
+        "Invitaciones privadas — elige una para mostrar su QR",
         labels,
     )
     if idx < 0:
         return
     inv = invites[idx]
+    qr_path = os.path.join(
+        os.path.dirname(config["channel_db_path"]),
+        "invite_qr_{}.png".format(inv["invite_hash"][:10]),
+    )
+    generated = generate_qr_png(inv["url"], qr_path)
+    if generated:
+        dialog = _QRInviteDialog(generated, inv["url"], inv.get("source_channel", ""))
+        dialog.doModal()
+        dismissed = dialog.mark_dismissed
+        del dialog
+        if dismissed:
+            repo.dismiss_invite(inv["invite_hash"])
+            notify("Invitación marcada como revisada.")
+        return
+
     if xbmcgui.Dialog().yesno(
         "Invitación privada",
         "MatchFinder no entra automáticamente en grupos privados.\n"
@@ -898,6 +1008,8 @@ def run():
         admin_menu()
     elif action == "scan":
         scan(refresh_tdt_radios=False)
+    elif action == "schedule":
+        show_match_schedule()
     elif action == "refresh_tdt":
         scan(refresh_tdt_radios=True)
     elif action == "discover":

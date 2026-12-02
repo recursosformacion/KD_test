@@ -15,6 +15,7 @@ from resources.lib.link_extractor import (
     extract_telegram_references,
 )
 from resources.lib.m3u_writer import write_m3u
+from resources.lib.match_schedule import parse_espn_scoreboard
 from resources.lib.national_tv import (
     parse_spanish_national_channels,
     parse_spanish_radio_channels,
@@ -240,6 +241,24 @@ class WorldwideAndTelegramTests(unittest.TestCase):
             self.assertEqual(removed, ["viejo_tg"])
             self.assertIsNone(repo.get_channel("viejo_tg"))
             self.assertIsNotNone(repo.get_channel("reciente_tg"))
+
+    def test_espn_schedule_parser_extracts_matches_and_local_time(self):
+        payload = {
+            "leagues": [{"name": "Spanish LALIGA"}],
+            "events": [
+                {
+                    "name": "Atlético Madrid at Barcelona",
+                    "date": "2026-12-02T20:30Z",
+                    "status": {"type": {"state": "pre", "shortDetail": "Scheduled"}},
+                },
+            ],
+        }
+        matches = parse_espn_scoreboard(payload, league_label="LaLiga")
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["league"], "LaLiga")
+        self.assertEqual(matches[0]["name"], "Atlético Madrid at Barcelona")
+        self.assertTrue(matches[0]["kickoff_local"])
+        self.assertEqual(matches[0]["state"], "pre")
 
     def test_spanish_regional_tdt_and_worldwide_m3u_provider_registry(self):
         tdt_payload = {

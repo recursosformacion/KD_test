@@ -1,0 +1,103 @@
+# -*- coding: utf-8 -*-
+"""Fetch upcoming and live football match schedules (ESPN public scoreboard JSON)."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+import json
+from urllib.request import Request, urlopen
+
+from resources.lib.utils import log
+
+ESPN_SCOREBOARD_URL = "https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
+
+DEFAULT_LEAGUES = (
+    ("esp.1", "LaLiga"),
+    ("esp.copa_del_rey", "Copa del Rey"),
+    ("uefa.champions", "Champions League"),
+    ("uefa.europa", "Europa League"),
+    ("eng.1", "Premier League"),
+    ("ita.1", "Serie A"),
+    ("ger.1", "Bundesliga"),
+    ("fra.1", "Ligue 1"),
+)
+
+
+def _parse_utc_to_local(iso_text):
+    """Convert an ISO UTC timestamp (e.g. '2026-12-02T20:30Z') to local datetime."""
+    raw = str(iso_text or "").strip()
+    if not raw:
+        return None
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    dt = datetime.fromisoformat(raw)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone()
+
+
+def parse_espn_scoreboard(payload, league_label=""):
+    """Parse ESPN soccer scoreboard JSON into normalized match dicts."""
+    league_name = (
+        league_label
+        or (payload.get("leagues") or [{}])[0].get("name")
+        or ""
+    )
+    matches = []
+    for event in payload.get("events", []) or []:
+        name = (event.get("name") or event.get("shortName") or "").strip()
+        if not name:
+            continue
+        kickoff_utc = event.get("date") or ""
+        local_dt = _parse_utc_to_local(kickoff_utc)
+        status_type = (event.get("status") or {}).get("type") or {}
+        state = (status_type.get("state") or "").lower()  # pre, in, post
+        detail = (status_type.get("shortDetail") or status_type.get("description") or "").strip()
+
+        matches.append({
+            "name": name,
+            "league": league_name,
+            "kickoff_utc": kickoff_utc,
+            "kickoff_local": local_dt.strftime("%d/%m %H:%M") if local_dt else "",
+            "sort_key": local_dt.timestamp() if local_dt else 0.0,
+            "state": state,
+            "status_detail": detail,
+        })
+    return matches
+
+
+def _fetch_league(slug, label, timeout=8):
+    url = ESPN_SCOREBOARD_URL.format(slug=slug)
+    try:
+        req = Request(
+            url,
+            headers={"User-Agent": "MatchFinder-Kodi/0.9", "Accept": "application/json"},
+        )
+        with urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8", "replace"))
+        return parse_espn_scoreboard(payload, league_label=label)
+    except Exception as exc:
+        log("No se pudo cargar agenda para {}: {}".format(label, exc))
+        return []
+
+
+def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8):
+    """Fetch upcoming/live matches across major football leagues, optionally filtered by team."""
+    target_leagues = list(leagues or DEFAULT_LEAGUES)
+    all_matches = []
+    with ThreadPoolExecutor(max_workers=min(6, len(target_leagues) or 1)) as pool:
+        futures = [
+            pool.submit(_fetch_league, slug, label, timeout)
+            for slug, label in target_leagues
+        ]
+        for fut in futures:
+            all_matches.extend(fut.result())
+
+    needle = (team_filter or "").strip().casefold()
+    if needle:
+        all_matches = [
+            m for m in all_matches
+            if needle in m["name"].casefold() or needle in m["league"].casefold()
+        ]
+
+    # Live matches first, then chronological by kickoff time.
+    all_matches.sort(key=lambda m: (0 if m["state"] == "in" else 1, m["sort_key"], m["name"]))
+    return all_matches

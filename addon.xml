@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.8.3" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.9.0" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.8.3: borrado automático de canales inexistentes en Telegram y canales sin enlaces válidos durante más de 6 meses, más resumen de diagnóstico de enlaces descartados.</news>
+    <news>0.9.0: visor de códigos QR en Kodi para invitaciones privadas de Telegram (con segno incluido) y agenda de partidos de fútbol (Barcelona y ligas principales con hora local).</news>
   </extension>
 </addon>

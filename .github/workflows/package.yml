@@ -41,7 +41,7 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check --no-compile \
             --target package/plugin.video.matchfinder/resources/lib/vendor \
-            "Telethon==1.42.0"
+            "Telethon==1.42.0" "segno==1.6.1"
 
       - name: Validate add-on manifest and package layout
         run: |
@@ -52,10 +52,11 @@ jobs:
           root = pathlib.Path("package/plugin.video.matchfinder")
           manifest = ET.parse(root / "addon.xml").getroot()
           assert manifest.attrib["id"] == "plugin.video.matchfinder"
-          assert manifest.attrib["version"] == "0.8.3"
+          assert manifest.attrib["version"] == "0.9.0"
           assert (root / "addon.py").is_file()
           assert (root / "service.py").is_file()
           assert (root / "resources/lib/vendor/telethon").is_dir()
+          assert (root / "resources/lib/vendor/segno").is_dir()
           for dependency in ("pyaes", "rsa", "pyasn1"):
               assert any((root / "resources/lib/vendor").glob(dependency + "*")), dependency
           print("Kodi add-on layout and bundled Python dependencies validated")
@@ -68,7 +69,7 @@ jobs:
           from zipfile import ZIP_DEFLATED, ZipFile
 
           source = Path("package")
-          output = Path("dist/plugin.video.matchfinder-0.8.3.zip")
+          output = Path("dist/plugin.video.matchfinder-0.9.0.zip")
           output.parent.mkdir(parents=True, exist_ok=True)
           with ZipFile(output, "w", ZIP_DEFLATED) as archive:
               for path in sorted(source.rglob("*")):
@@ -87,6 +88,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: matchfinder-kodi-zip
-          path: dist/plugin.video.matchfinder-0.8.3.zip
+          path: dist/plugin.video.matchfinder-0.9.0.zip
           if-no-files-found: error
           retention-days: 30
