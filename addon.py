@@ -18,7 +18,6 @@ from resources.lib.config import load_config
 from resources.lib.match_schedule import fetch_upcoming_matches
 from resources.lib.qr_helper import generate_qr_png
 from resources.lib.scanner import run_scan
-from resources.lib.quality_checker import check_stream
 from resources.lib.storage.channel_repository import ChannelRepository
 from resources.lib.telegram_client import TelegramError, TelegramSource
 from resources.lib.utils import log
@@ -95,7 +94,6 @@ def main_menu():
     add_item("Explorar / añadir canales del mundo", action_url("world_search"), is_folder=False)
     add_item("Descubrir canales nuevos en Telegram", action_url("discover"), is_folder=False)
     add_item("Gestión de canales", action_url("channels"), is_folder=False)
-    add_item("Gestionar emisiones de Fútbol", action_url("stream_candidates"), is_folder=False)
     add_item("Gestionar palabras clave de búsqueda", action_url("keywords"), is_folder=False)
     add_item("Invitaciones privadas detectadas (QR)", action_url("invites"), is_folder=False)
     add_item("Mostrar ubicación de la lista M3U", action_url("show"), is_folder=False)
@@ -897,69 +895,6 @@ def manage_channels():
 
 
 
-def manage_stream_candidates():
-    """Manage individual media URLs independently from Telegram source channels."""
-    repo = repository()
-    while True:
-        candidates = repo.list_stream_candidates(category="FUTBOL", limit=1000)
-        labels = []
-        for item in candidates:
-            state = {
-                "pending": "Pendiente",
-                "active": "ACTIVA",
-                "disabled": "Desactivada",
-                "rejected": "Descartada",
-            }.get(item.get("status"), item.get("status"))
-            title = item.get("title") or item.get("url") or "Emisión"
-            labels.append("{} — {} — {}".format(state, title[:55], item.get("source_channel") or "manual"))
-        labels.extend(["+ Añadir dirección manual", "← Volver"])
-        selected = xbmcgui.Dialog().select(
-            "Emisiones de Fútbol — {} direcciones".format(len(candidates)), labels
-        )
-        if selected < 0 or selected == len(labels) - 1:
-            return
-        if selected == len(candidates):
-            url = xbmcgui.Dialog().input("Dirección HTTP/HTTPS de la emisión")
-            if not url:
-                continue
-            result = check_stream(url.strip(), load_config(ADDON).get("timeout", 10))
-            repo.upsert_stream_candidate(
-                result.get("url") or url.strip(),
-                title=url.strip(),
-                source_channel="manual",
-                category="FUTBOL",
-                availability=result.get("availability", "unavailable"),
-                error=result.get("error", ""),
-            )
-            notify("Dirección guardada como pendiente." if result.get("ok") else
-                   "Dirección guardada, pero no verificada: {}".format(result.get("error", "")),
-                   icon=xbmcgui.NOTIFICATION_INFO if result.get("ok") else xbmcgui.NOTIFICATION_WARNING)
-            continue
-
-        item = candidates[selected]
-        options = [
-            "Activar emisión",
-            "Desactivar emisión",
-            "Dejar pendiente",
-            "Eliminar dirección",
-            "Volver",
-        ]
-        choice = xbmcgui.Dialog().select(item.get("title") or item["url"], options)
-        if choice < 0 or choice == 4:
-            continue
-        if choice == 0:
-            repo.set_stream_candidate_status(item["url"], "active")
-        elif choice == 1:
-            repo.set_stream_candidate_status(item["url"], "disabled")
-        elif choice == 2:
-            repo.set_stream_candidate_status(item["url"], "pending")
-        elif choice == 3:
-            if xbmcgui.Dialog().yesno("Eliminar emisión", "¿Eliminar esta dirección del catálogo?"):
-                repo.remove_stream_candidate(item["url"])
-        # Rebuild the playlist using the saved activation choices.
-        scan()
-        return
-
 def scan(channels_override=None, refresh_tdt_radios=False):
     config = load_config(ADDON)
     if not config["api_id"] or not config["api_hash"] or not config["phone"]:
@@ -1011,16 +946,13 @@ def scan(channels_override=None, refresh_tdt_radios=False):
             extras = []
             if removed_total:
                 extras.append("{} eliminados".format(removed_total))
-            pending_count = len(summary.get("pending_futbol") or [])
             scanned_count = summary.get("sources_scanned", 0)
             links_count = summary.get("links_found", 0)
-            if pending_count:
-                extras.append("{} direcciones pendientes en Gestión de emisiones".format(pending_count))
             if scanned_count:
                 extras.append("{} fuentes / {} enlaces examinados".format(scanned_count, links_count))
-            if not futbol and rejections:
+            if rejections:
                 total_rej = sum(rejections.values())
-                extras.append("{} direcciones web no reproducibles directamente (se conservan para revisar)".format(total_rej))
+                extras.append("{} enlaces descartados por ser páginas web/HTML, no emisiones".format(total_rej))
             suffix = " ({})".format(", ".join(extras)) if extras else ""
             notify("M3U lista: {}.{}".format(" + ".join(parts), suffix))
         elif failures:
@@ -1097,8 +1029,6 @@ def run():
         ADDON.openSettings()
     elif action == "channels":
         manage_channels()
-    elif action == "stream_candidates":
-        manage_stream_candidates()
     else:
         main_menu()
 
