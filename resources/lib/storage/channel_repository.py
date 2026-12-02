@@ -820,9 +820,11 @@ class ChannelRepository:
     # --- Independent stream candidates discovered in Telegram publications ---
 
     def upsert_stream_candidate(self, url, title="", source_channel="", category="FUTBOL",
-                                availability="unknown", error=""):
-        """Persist each media URL independently from its Telegram source.
-        Re-discovery refreshes diagnostics but never changes the user's activation choice.
+                                availability="unknown", error="", auto_activate=False):
+        """Persist a discovered URL, optionally activating a newly verified stream.
+
+        Automatic activation only promotes pending candidates. Explicit user choices
+        (active, disabled or rejected) are preserved on every subsequent discovery.
         """
         clean_url = (url or "").strip()
         if not clean_url or not clean_url.lower().startswith(("http://", "https://")):
@@ -841,9 +843,17 @@ class ChannelRepository:
                     category = excluded.category,
                     availability = excluded.availability,
                     last_checked_at = excluded.last_checked_at,
-                    last_error = excluded.last_error
+                    last_error = excluded.last_error,
+                    status = CASE
+                        WHEN stream_candidates.status = 'pending'
+                             AND ? = 1
+                             AND excluded.availability IN ('hls', 'direct_stream')
+                        THEN 'active'
+                        ELSE stream_candidates.status
+                    END
             """, (clean_url, (title or "").strip(), (source_channel or "").strip(),
-                  cat, availability, now, now, (error or "")[:500]))
+                  cat, availability, now, now, (error or "")[:500],
+                  1 if auto_activate and cat == "FUTBOL" else 0))
             return dict(db.execute("SELECT * FROM stream_candidates WHERE url = ?", (clean_url,)).fetchone())
 
     def list_stream_candidates(self, category=None, status=None, limit=500):
