@@ -424,7 +424,11 @@ def run_scan(
                     best = best_by_channel.get(channel)
                     if best:
                         repo.update_availability(channel, best["availability"], stream_url=best["url"])
-                        # Discovery and verification never imply user activation.
+                        # A source that has delivered a verified stream is no longer
+                        # an unverified pending source. Never override archived/suspect
+                        # states or any other explicit channel-management decision.
+                        if meta.get("status") == "pending":
+                            repo.set_status(channel, "active")
 
             transitions = repo.apply_lifecycle(exclude_identifiers=failed_channels)
             if transitions:
@@ -439,6 +443,12 @@ def run_scan(
                     ", ".join(removed_stale)))
             if rejection_counts:
                 log("Resumen de enlaces descartados: {}".format(rejection_counts))
+
+        # Backfill valid streams discovered by older addon versions. This makes
+        # verified pending emissions available to the M3U without user-by-user activation.
+        promoted_legacy = repo.activate_verified_pending_stream_candidates("FUTBOL")
+        if promoted_legacy:
+            log("Emisiones de Fútbol verificadas recuperadas de pendientes: {}".format(promoted_legacy))
 
         accepted = rank_entries(list(accepted_by_url.values()))
         pending_futbol = repo.list_stream_candidates(category="FUTBOL", status="pending", limit=2000)
