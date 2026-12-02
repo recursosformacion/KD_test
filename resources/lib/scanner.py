@@ -226,7 +226,6 @@ def run_scan(
                 ch["identifier"]
                 for ch in telegram_channels
                 if ch["status"] == "pending"
-                and ch["source"] in ("auto_search", "backup", "discovered")
             ]
             channels = list(dict.fromkeys(active_and_suspect + pending_auto))[:max_channels]
 
