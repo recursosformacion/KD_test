@@ -292,12 +292,23 @@ class TelegramSource:
                         "date": message_date.isoformat(),
                     })
             except FloodWaitError as exc:
-                self.failures.append({"channel": str(channel), "error": "FloodWait {}s".format(exc.seconds)})
+                self.failures.append({"channel": str(channel), "error": "FloodWait {}s".format(exc.seconds), "permanent": False})
                 log("Límite de velocidad de Telegram leyendo {}: {}s".format(channel, exc.seconds))
                 break
             except Exception as exc:
-                self.failures.append({"channel": str(channel), "error": str(exc)})
-                log("No se pudo leer {}: {}".format(channel, exc))
+                msg = str(exc)
+                err_name = exc.__class__.__name__
+                is_permanent = (
+                    err_name in ("UsernameNotOccupiedError", "UsernameInvalidError")
+                    or "No user has" in msg
+                    or "Cannot find any entity corresponding to" in msg
+                )
+                self.failures.append({
+                    "channel": str(channel),
+                    "error": msg,
+                    "permanent": is_permanent,
+                })
+                log("No se pudo leer {}: {}".format(channel, msg))
         return found
 
     def close(self):

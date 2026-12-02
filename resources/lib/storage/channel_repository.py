@@ -629,11 +629,39 @@ class ChannelRepository:
             ).fetchone())
 
     def remove_channel(self, identifier):
-        """Explicit removal requested by the user; never called by lifecycle."""
+        """Explicit removal requested by the user or automatic dead-channel cleanup."""
         key = normalize_channel(identifier)
         with self._connect() as db:
             cursor = db.execute("DELETE FROM channels WHERE identifier = ?", (key,))
             return cursor.rowcount > 0
+
+    def prune_stale_channels(self, now=None, max_inactive_days=180, exclude_identifiers=None):
+        """Remove Telegram/manual channels with no valid links for more than max_inactive_days."""
+        if max_inactive_days < 30:
+            raise ValueError("El umbral de borrado debe ser de al menos 30 días.")
+        current = now or _utc_now()
+        if isinstance(current, str):
+            current = datetime.fromisoformat(current.replace("Z", "+00:00"))
+        if current.tzinfo is None:
+            current = current.replace(tzinfo=timezone.utc)
+        current = current.astimezone(timezone.utc)
+
+        excluded = {normalize_channel(value) for value in (exclude_identifiers or [])}
+        removed = []
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT id, identifier, created_at, last_valid_link_at FROM channels "
+                "WHERE source_type IN ('telegram', 'manual') AND is_favorite = 0"
+            ).fetchall()
+            for row in rows:
+                if row["identifier"] in excluded:
+                    continue
+                reference = row["last_valid_link_at"] or row["created_at"]
+                activity = datetime.fromisoformat(reference.replace("Z", "+00:00"))
+                if current - activity >= timedelta(days=max_inactive_days):
+                    db.execute("DELETE FROM channels WHERE id = ?", (row["id"],))
+                    removed.append(row["identifier"])
+        return removed
 
     # --- Private Telegram invitations (never auto-joined) ---
 

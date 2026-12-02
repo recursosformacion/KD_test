@@ -232,6 +232,9 @@ def run_scan(
             channels = list(dict.fromkeys(active_and_suspect + pending_auto))[:max_channels]
 
         failures = []
+        removed_dead = []
+        removed_stale = []
+        rejection_counts = {}
         accepted_by_url = {}
 
         if channels:
@@ -246,8 +249,13 @@ def run_scan(
             failures = list(client.failures)
             failed_channels = {item["channel"] for item in failures}
             for failure in failures:
-                log("No se pudo leer el canal {}: {}".format(
-                    failure["channel"], failure["error"]))
+                if failure.get("permanent"):
+                    if repo.remove_channel(failure["channel"]):
+                        removed_dead.append(failure["channel"])
+                        log("Canal inexistente eliminado automáticamente: {}".format(failure["channel"]))
+                else:
+                    log("No se pudo leer el canal {}: {}".format(
+                        failure["channel"], failure["error"]))
 
             # Extract, classify and resolve Telegram references (4.1 - 4.5).
             refs = extract_telegram_references(messages)
@@ -283,6 +291,8 @@ def run_scan(
 
                 result = check_stream(entry["url"], config["timeout"])
                 if not result["ok"]:
+                    reason = result.get("availability") or "invalid_html"
+                    rejection_counts[reason] = rejection_counts.get(reason, 0) + 1
                     continue
 
                 if source in valid:
@@ -344,6 +354,16 @@ def run_scan(
             transitions = repo.apply_lifecycle(exclude_identifiers=failed_channels)
             if transitions:
                 log("Cambios de estado por inactividad: {}".format(transitions))
+
+            removed_stale = repo.prune_stale_channels(
+                max_inactive_days=180,
+                exclude_identifiers=failed_channels,
+            )
+            if removed_stale:
+                log("Canales eliminados por >6 meses sin enlaces válidos: {}".format(
+                    ", ".join(removed_stale)))
+            if rejection_counts:
+                log("Resumen de enlaces descartados: {}".format(rejection_counts))
 
         accepted = rank_entries(list(accepted_by_url.values()))
         futbol_entries = [e for e in accepted if e.get("group") == "FUTBOL"]
@@ -412,6 +432,9 @@ def run_scan(
             "futbol": futbol_entries,
             "otras": other_telegram_entries + saved_other,
             "failures": failures,
+            "removed_dead": removed_dead,
+            "removed_stale": removed_stale,
+            "rejection_counts": rejection_counts,
             "discovered_search": discovered_search,
             "discovered_backups": discovered_backups,
             "discovered_invites": discovered_invites,

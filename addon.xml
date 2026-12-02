@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.8.2" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.8.3" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.8.2: escaneo rápido de Fútbol reutilizando TDT/Radios en caché, botón aparte para actualizar TDT y Radios, gestión de canales separada por grupo y edición de todos los conjuntos de palabras clave.</news>
+    <news>0.8.3: borrado automático de canales inexistentes en Telegram y canales sin enlaces válidos durante más de 6 meses, más resumen de diagnóstico de enlaces descartados.</news>
   </extension>
 </addon>

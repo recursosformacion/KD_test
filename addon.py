@@ -820,6 +820,8 @@ def scan(channels_override=None, refresh_tdt_radios=False):
         futbol = summary.get("futbol") or []
         otras = summary.get("otras") or []
         failures = summary["failures"]
+        removed_total = len(summary.get("removed_dead") or []) + len(summary.get("removed_stale") or [])
+        rejections = summary.get("rejection_counts") or {}
         if national or radios or futbol or otras:
             parts = []
             if national:
@@ -830,8 +832,14 @@ def scan(channels_override=None, refresh_tdt_radios=False):
                 parts.append("{} FUTBOL".format(len(futbol)))
             if otras:
                 parts.append("{} OTRAS".format(len(otras)))
-            extra = " ({} sin leer)".format(len(failures)) if failures else ""
-            notify("M3U lista: {}.{}".format(" + ".join(parts), extra))
+            extras = []
+            if removed_total:
+                extras.append("{} eliminados".format(removed_total))
+            if not futbol and rejections:
+                total_rej = sum(rejections.values())
+                extras.append("{} enlaces descartados (HTML/web)".format(total_rej))
+            suffix = " ({})".format(", ".join(extras)) if extras else ""
+            notify("M3U lista: {}.{}".format(" + ".join(parts), suffix))
         elif failures:
             notify(
                 "No se pudo leer {} canal(es); no se han marcado como inactivos.".format(len(failures)),

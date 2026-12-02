@@ -223,6 +223,24 @@ class WorldwideAndTelegramTests(unittest.TestCase):
             updated_set = repo.add_words_to_keyword_set("BARÇA", ["FCB direct"])
             self.assertIn("FCB direct", updated_set["keywords"])
 
+    def test_prune_stale_channels_removes_over_6_months_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo = ChannelRepository(os.path.join(directory, "channels.sqlite"))
+            repo.add_channel("viejo_tg", "Canal Viejo", "manual", source_type="telegram")
+            repo.add_channel("reciente_tg", "Canal Reciente", "manual", source_type="telegram")
+            with repo._connect() as db:
+                db.execute(
+                    "UPDATE channels SET created_at = ? WHERE identifier = ?",
+                    ("2025-01-01T00:00:00+00:00", "viejo_tg"),
+                )
+            removed = repo.prune_stale_channels(
+                now="2026-01-01T00:00:00+00:00",
+                max_inactive_days=180,
+            )
+            self.assertEqual(removed, ["viejo_tg"])
+            self.assertIsNone(repo.get_channel("viejo_tg"))
+            self.assertIsNotNone(repo.get_channel("reciente_tg"))
+
     def test_spanish_regional_tdt_and_worldwide_m3u_provider_registry(self):
         tdt_payload = {
             "countries": [{
