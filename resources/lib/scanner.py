@@ -444,6 +444,8 @@ def run_scan(
         # Availability and old manual status flags do not gate the M3U: Simple IPTV
         # Client is where the user tests playback. Clearly identified web pages and
         # invalid HTML destinations are excluded because they are not stream URLs.
+        # This deliberately keeps pending, disabled and previously rejected candidates
+        # in the export: MatchFinder no longer asks the user to curate this list.
         all_futbol_candidates = repo.list_stream_candidates(category="FUTBOL", limit=2000)
         saved_futbol = [
             item for item in all_futbol_candidates
