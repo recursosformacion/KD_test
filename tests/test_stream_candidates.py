@@ -79,6 +79,24 @@ class StreamCandidateTests(unittest.TestCase):
         )
         self.assertEqual(saved["status"], "pending")
 
+    def test_backfill_activates_only_verified_pending_futbol_streams(self):
+        valid_url = "https://cdn.example/old.m3u8"
+        web_url = "https://example.com/watch"
+        disabled_url = "https://cdn.example/off.m3u8"
+        self.repo.upsert_stream_candidate(valid_url, "Antigua", "telegram_a",
+                                          availability="hls")
+        self.repo.upsert_stream_candidate(web_url, "Página", "telegram_a",
+                                          availability="web_platform")
+        self.repo.upsert_stream_candidate(disabled_url, "Desactivada", "telegram_a",
+                                          availability="hls")
+        self.repo.set_stream_candidate_status(disabled_url, "disabled")
+        promoted = self.repo.activate_verified_pending_stream_candidates("FUTBOL")
+        self.assertEqual(promoted, 1)
+        self.assertEqual(self.repo.list_stream_candidates(status="active")[0]["url"], valid_url)
+        states = {x["url"]: x["status"] for x in self.repo.list_stream_candidates()}
+        self.assertEqual(states[web_url], "pending")
+        self.assertEqual(states[disabled_url], "disabled")
+
     def test_invalid_scheme_is_rejected(self):
         with self.assertRaises(ValueError):
             self.repo.upsert_stream_candidate("file:///etc/passwd")
