@@ -73,6 +73,7 @@ def load_config(addon):
         "include_national_tv": _parse_bool(addon.getSetting("include_national_tv"), True),
         "include_regional_tv": _parse_bool(addon.getSetting("include_regional_tv"), True),
         "include_national_radios": _parse_bool(addon.getSetting("include_national_radios"), True),
+        "group_order": _parse_csv(addon.getSetting("group_order") or "FUTBOL, TDT - Nacional, TDT - Cataluña"),
         "lookback_hours": _parse_int(addon.getSetting("lookback_hours"), 24, minimum=1, maximum=48),
         "timeout": _parse_int(addon.getSetting("timeout"), 10, minimum=3, maximum=30),
         "m3u_path": configured_path,

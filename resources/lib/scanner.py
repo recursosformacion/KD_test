@@ -156,6 +156,36 @@ def resolve_discovered_references(
     return added_candidates, invites_recorded
 
 
+DEFAULT_GROUP_ORDER = (
+    "FUTBOL",
+    "TDT - Nacional",
+    "TDT - Cataluña",
+)
+
+
+def order_m3u_entries(entries, priority_groups=None):
+    """Order M3U entries so priority groups appear first while keeping per-group order.
+
+    Default order: FUTBOL -> TDT - Nacional -> TDT - Cataluña -> remaining TDT
+    regions (alphabetical) -> other TV groups -> RADIOS.
+    """
+    priorities = [g.strip().casefold() for g in (priority_groups or DEFAULT_GROUP_ORDER) if str(g or "").strip()]
+    prio_index = {name: idx for idx, name in enumerate(priorities)}
+
+    def _sort_key(entry):
+        group = (entry.get("group") or "").strip()
+        low = group.casefold()
+        if low in prio_index:
+            return (0, prio_index[low], "")
+        if entry.get("is_radio") or low == "radios":
+            return (3, 0, low)
+        if low.startswith("tdt"):
+            return (1, 0, low)
+        return (2, 0, low)
+
+    return sorted(entries, key=_sort_key)
+
+
 def _cached_catalog_m3u_entries(repo, category):
     """Build M3U entries from already-saved catalog channels in SQLite."""
     rows = repo.query_channels(category=category, playable_only=True, status="active", limit=500)
@@ -480,9 +510,12 @@ def run_scan(
             if ch.get("stream_url")
         ]
 
-        combined = national + radios + futbol_entries + other_telegram_entries + saved_other
+        combined = order_m3u_entries(
+            futbol_entries + national + other_telegram_entries + saved_other + radios,
+            priority_groups=config.get("group_order") or DEFAULT_GROUP_ORDER,
+        )
         if combined:
-            progress(98, "Guardando lista M3U (TDT, RADIOS, FUTBOL, OTRAS)…")
+            progress(98, "Guardando lista M3U (FUTBOL, Nacional, Cataluña y resto)…")
             write_m3u(config["m3u_path"], combined)
             log("M3U creada en {} ({} TDT + {} RADIOS + {} FUTBOL + {} OTRAS)".format(
                 config["m3u_path"],

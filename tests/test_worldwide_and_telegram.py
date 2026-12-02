@@ -21,7 +21,7 @@ from resources.lib.national_tv import (
     parse_spanish_radio_channels,
 )
 from resources.lib.quality_checker import check_stream, is_web_platform_url
-from resources.lib.scanner import resolve_discovered_references
+from resources.lib.scanner import order_m3u_entries, resolve_discovered_references
 from resources.lib.storage.channel_repository import ChannelRepository
 from resources.lib.telegram_client import TelegramSource
 
@@ -259,6 +259,23 @@ class WorldwideAndTelegramTests(unittest.TestCase):
         self.assertEqual(matches[0]["name"], "Atlético Madrid at Barcelona")
         self.assertTrue(matches[0]["kickoff_local"])
         self.assertEqual(matches[0]["state"], "pre")
+
+    def test_order_m3u_entries_places_futbol_nacional_cataluna_first(self):
+        entries = [
+            {"title": "Canal Sur", "group": "TDT - Andalucía", "is_radio": False},
+            {"title": "Cadena SER", "group": "RADIOS", "is_radio": True},
+            {"title": "BBC News", "group": "OTRAS", "is_radio": False},
+            {"title": "TV3", "group": "TDT - Cataluña", "is_radio": False},
+            {"title": "La 1", "group": "TDT - Nacional", "is_radio": False},
+            {"title": "La 2", "group": "TDT - Nacional", "is_radio": False},
+            {"title": "Barça Live", "group": "FUTBOL", "is_radio": False},
+            {"title": "TVG", "group": "TDT - Galicia", "is_radio": False},
+        ]
+        ordered = order_m3u_entries(entries)
+        self.assertEqual(
+            [e["title"] for e in ordered],
+            ["Barça Live", "La 1", "La 2", "TV3", "Canal Sur", "TVG", "BBC News", "Cadena SER"],
+        )
 
     def test_spanish_regional_tdt_and_worldwide_m3u_provider_registry(self):
         tdt_payload = {

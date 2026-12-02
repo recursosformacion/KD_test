@@ -134,6 +134,16 @@
           <default>true</default>
           <control type="toggle"/>
         </setting>
+        <setting id="group_order" type="string" label="30017" help="">
+          <level>0</level>
+          <default>FUTBOL, TDT - Nacional, TDT - Cataluña</default>
+          <constraints>
+            <allowempty>true</allowempty>
+          </constraints>
+          <control type="edit" format="string">
+            <heading>30017</heading>
+          </control>
+        </setting>
         <setting id="lookback_hours" type="integer" label="30013" help="">
           <level>0</level>
           <default>24</default>

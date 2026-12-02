@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.9.3" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.9.4" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.9.3: activa automáticamente las emisiones de Fútbol verificadas como HLS o flujo directo. Respeta las decisiones manuales de desactivar o rechazar; las páginas web y direcciones no verificables permanecen pendientes.</news>
+    <news>0.9.4: orden prioritario de carpetas en M3U configurable (por defecto: FUTBOL, TDT - Nacional, TDT - Cataluña y después el resto).</news>
   </extension>
 </addon>

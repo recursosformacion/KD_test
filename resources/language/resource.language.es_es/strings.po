@@ -52,6 +52,10 @@ msgctxt "#30016"
 msgid "Include regional / local DTT channels"
 msgstr "Incluir TDT autonómicas y locales"
 
+msgctxt "#30017"
+msgid "M3U group priority order (comma-separated)"
+msgstr "Orden prioritario de carpetas M3U (separadas por comas)"
+
 msgctxt "#30020"
 msgid "Discovery"
 msgstr "Descubrimiento"
