@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.9.0" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.9.1" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.9.0: visor de códigos QR en Kodi para invitaciones privadas de Telegram (con segno incluido) y agenda de partidos de fútbol (Barcelona y ligas principales con hora local).</news>
+    <news>0.9.1: fuentes Telegram y emisiones separadas en SQLite; reexploración de fuentes activas, conservación de todas las direcciones como candidatas pendientes y gestión individual de activación. Ajustes de cobertura de exploración.</news>
   </extension>
 </addon>
