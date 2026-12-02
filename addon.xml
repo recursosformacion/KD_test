@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.9.6: exporta automáticamente a M3U todas las direcciones de Fútbol que puedan ser emisiones, incluidas las pendientes o no verificadas; excluye páginas web/HTML identificadas. Se elimina la gestión manual de activación de emisiones.</news>
+    <news>0.9.6: exporta automáticamente a M3U todas las direcciones de Fútbol que puedan ser emisiones, incluidas las pendientes o no verificadas; excluye páginas web/HTML identificadas. Se elimina la gestión manual de activación de emisiones; Simple IPTV Client se utiliza para comprobar la reproducción.</news>
   </extension>
 </addon>
