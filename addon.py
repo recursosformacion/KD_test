@@ -1011,9 +1011,16 @@ def scan(channels_override=None, refresh_tdt_radios=False):
             extras = []
             if removed_total:
                 extras.append("{} eliminados".format(removed_total))
+            pending_count = len(summary.get("pending_futbol") or [])
+            scanned_count = summary.get("sources_scanned", 0)
+            links_count = summary.get("links_found", 0)
+            if pending_count:
+                extras.append("{} direcciones pendientes en Gestión de emisiones".format(pending_count))
+            if scanned_count:
+                extras.append("{} fuentes / {} enlaces examinados".format(scanned_count, links_count))
             if not futbol and rejections:
                 total_rej = sum(rejections.values())
-                extras.append("{} enlaces descartados (HTML/web)".format(total_rej))
+                extras.append("{} direcciones web no reproducibles directamente (se conservan para revisar)".format(total_rej))
             suffix = " ({})".format(", ".join(extras)) if extras else ""
             notify("M3U lista: {}.{}".format(" + ".join(parts), suffix))
         elif failures:
