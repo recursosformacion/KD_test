@@ -231,6 +231,25 @@ class ChannelRepository:
                     VALUES (?, ?, 1, 1, ?, ?)
                 """, (name, json.dumps(list(keywords), ensure_ascii=False), now, now))
 
+
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS stream_candidates (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    url TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL DEFAULT '',
+                    source_channel TEXT NOT NULL DEFAULT '',
+                    category TEXT NOT NULL DEFAULT 'FUTBOL',
+                    availability TEXT NOT NULL DEFAULT 'unknown',
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    discovered_at TEXT NOT NULL,
+                    last_checked_at TEXT,
+                    last_error TEXT NOT NULL DEFAULT '',
+                    CHECK(status IN ('pending', 'active', 'disabled', 'rejected'))
+                )
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS idx_stream_candidates_status ON stream_candidates(status, category)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_stream_candidates_source ON stream_candidates(source_channel)")
+
             db.execute("""
                 CREATE TABLE IF NOT EXISTS telegram_invites (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -796,3 +815,68 @@ class ChannelRepository:
             combined.extend(kset["keywords"])
         combined.extend(extra_keywords or [])
         return _dedupe_keywords(combined)
+
+
+    # --- Independent stream candidates discovered in Telegram publications ---
+
+    def upsert_stream_candidate(self, url, title="", source_channel="", category="FUTBOL",
+                                availability="unknown", error=""):
+        """Persist each media URL independently from its Telegram source.
+        Re-discovery refreshes diagnostics but never changes the user's activation choice.
+        """
+        clean_url = (url or "").strip()
+        if not clean_url or not clean_url.lower().startswith(("http://", "https://")):
+            raise ValueError("La dirección de emisión debe ser HTTP/HTTPS.")
+        cat = normalize_category(category) if category else "FUTBOL"
+        now = _iso()
+        with self._connect() as db:
+            db.execute("""
+                INSERT INTO stream_candidates(
+                    url, title, source_channel, category, availability, status,
+                    discovered_at, last_checked_at, last_error
+                ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)
+                ON CONFLICT(url) DO UPDATE SET
+                    title = CASE WHEN excluded.title != '' THEN excluded.title ELSE stream_candidates.title END,
+                    source_channel = CASE WHEN excluded.source_channel != '' THEN excluded.source_channel ELSE stream_candidates.source_channel END,
+                    category = excluded.category,
+                    availability = excluded.availability,
+                    last_checked_at = excluded.last_checked_at,
+                    last_error = excluded.last_error
+            """, (clean_url, (title or "").strip(), (source_channel or "").strip(),
+                  cat, availability, now, now, (error or "")[:500]))
+            return dict(db.execute("SELECT * FROM stream_candidates WHERE url = ?", (clean_url,)).fetchone())
+
+    def list_stream_candidates(self, category=None, status=None, limit=500):
+        clauses, args = [], []
+        if category:
+            clauses.append("category = ?")
+            args.append(normalize_category(category))
+        if status:
+            if status not in ("pending", "active", "disabled", "rejected"):
+                raise ValueError("Estado de emisión desconocido.")
+            clauses.append("status = ?")
+            args.append(status)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT * FROM stream_candidates" + where +
+                " ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, discovered_at DESC LIMIT ?",
+                args + [max(1, min(int(limit), 2000))]
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def set_stream_candidate_status(self, url, status):
+        if status not in ("pending", "active", "disabled", "rejected"):
+            raise ValueError("Estado de emisión desconocido.")
+        with self._connect() as db:
+            cur = db.execute("UPDATE stream_candidates SET status = ? WHERE url = ?",
+                             (status, (url or "").strip()))
+            if not cur.rowcount:
+                raise KeyError("Emisión no registrada.")
+            return dict(db.execute("SELECT * FROM stream_candidates WHERE url = ?",
+                                   ((url or "").strip(),)).fetchone())
+
+    def remove_stream_candidate(self, url):
+        with self._connect() as db:
+            cur = db.execute("DELETE FROM stream_candidates WHERE url = ?", ((url or "").strip(),))
+            return cur.rowcount > 0
