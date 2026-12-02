@@ -307,6 +307,23 @@ def run_scan(
                 if not result["ok"]:
                     reason = result.get("availability") or "invalid_html"
                     rejection_counts[reason] = rejection_counts.get(reason, 0) + 1
+                    # Keep discovered web addresses visible in the Football manager,
+                    # even when they are not direct playable streams. They remain
+                    # pending and are never exported to the M3U as playable entries.
+                    source_meta = all_channels.get(source, {})
+                    rejected_category = (
+                        source_meta.get("category")
+                        if source_meta.get("category") == "FUTBOL"
+                        else "FUTBOL"
+                    )
+                    repo.upsert_stream_candidate(
+                        entry["url"],
+                        title=entry.get("title") or source_meta.get("display_name") or entry["url"],
+                        source_channel=source,
+                        category=rejected_category,
+                        availability=reason,
+                        error=result.get("error", reason),
+                    )
                     continue
 
                 if source in valid:
@@ -398,7 +415,10 @@ def run_scan(
         log("Fútbol: {} direcciones pendientes, {} activas; {} enlaces web aceptados en esta pasada.".format(
             len(pending_futbol), len(active_futbol), len(accepted_by_url)))
         # Only user-activated stream candidates are exported to the football M3U group.
-        saved_futbol = repo.list_stream_candidates(category="FUTBOL", status="active", limit=500)
+        saved_futbol = [
+            item for item in repo.list_stream_candidates(category="FUTBOL", status="active", limit=500)
+            if item.get("availability") in ("hls", "direct_stream")
+        ]
         futbol_entries = [{
             "url": item["url"],
             "title": item.get("title") or item["url"],
