@@ -38,3 +38,7 @@ Addon de Kodi con catálogo mundial de televisión, radio, fútbol y otras caden
 ## Recuperación de emisiones anteriores (0.9.5)
 
 Al iniciar un escaneo, MatchFinder promociona a activas las emisiones de Fútbol que ya estaban verificadas como HLS o flujo directo y seguían pendientes por versiones anteriores. No modifica emisiones desactivadas o descartadas ni direcciones web/no verificadas. Si existe al menos una emisión activa reproducible, la M3U incluye el grupo `FUTBOL` y lo ordena en primer lugar.
+
+## Flujo de emisiones de Fútbol (0.9.6)
+
+MatchFinder envía automáticamente a la lista M3U todas las direcciones de Fútbol que puedan ser emisiones, independientemente de su estado anterior o de si el verificador consiguió confirmarlas. Se excluyen únicamente destinos identificados como páginas web/plataformas o HTML no válido. La prueba real de reproducción se realiza en Simple IPTV Client; ya no hay que activar/desactivar emisiones dentro de MatchFinder.
