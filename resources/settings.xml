@@ -50,7 +50,7 @@
         </setting>
         <setting id="min_subscribers" type="integer" label="30024" help="">
           <level>0</level>
-          <default>5000</default>
+          <default>0</default>
           <constraints>
             <minimum>0</minimum>
           </constraints>
@@ -70,7 +70,7 @@
         </setting>
         <setting id="max_channels_per_scan" type="integer" label="30025" help="">
           <level>0</level>
-          <default>25</default>
+          <default>50</default>
           <constraints>
             <minimum>5</minimum>
             <step>5</step>
@@ -136,7 +136,7 @@
         </setting>
         <setting id="lookback_hours" type="integer" label="30013" help="">
           <level>0</level>
-          <default>6</default>
+          <default>24</default>
           <constraints>
             <minimum>1</minimum>
             <step>1</step>
