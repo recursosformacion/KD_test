@@ -42,7 +42,12 @@ def _register_new_candidates(repo, items, source_label, discovery_depth=0):
             norm = normalize_channel(raw_id)
         except ValueError:
             continue
-        if not category:
+        if not category and source_label in ("auto_search", "discovered", "backup"):
+            # This scanner is the Football discovery workflow: keep its Telegram
+            # sources and their emissions in the Football catalogue even when
+            # the source's display name is generic (e.g. "TV en directo").
+            category, topic = "FUTBOL", "Fútbol"
+        elif not category:
             category, topic = classify_channel(
                 title=display_name or norm,
                 source_type="telegram",
@@ -127,10 +132,14 @@ def resolve_discovered_references(
         if not info.get("ok") or info.get("kind") not in ("channel", "group"):
             continue
 
-        category, topic = classify_channel(
-            title=info.get("display_name") or info["identifier"],
-            source_type="telegram",
-        )
+        parent_category = (parent or {}).get("category", "")
+        if parent_category == "FUTBOL":
+            category, topic = "FUTBOL", "Fútbol"
+        else:
+            category, topic = classify_channel(
+                title=info.get("display_name") or info["identifier"],
+                source_type="telegram",
+            )
         repo.add_candidate(
             info["identifier"],
             info.get("display_name", ""),
@@ -310,6 +319,10 @@ def run_scan(
 
                 if ch_meta.get("category_locked") and ch_meta.get("category"):
                     category = ch_meta["category"]
+                elif ch_meta.get("category") == "FUTBOL":
+                    # Preserve the Football source context. Generic channel names
+                    # and short posts must not hide discovered URLs under OTRAS.
+                    category = "FUTBOL"
                 else:
                     category, _ = classify_channel(
                         title=display_name,
@@ -380,6 +393,10 @@ def run_scan(
                 log("Resumen de enlaces descartados: {}".format(rejection_counts))
 
         accepted = rank_entries(list(accepted_by_url.values()))
+        pending_futbol = repo.list_stream_candidates(category="FUTBOL", status="pending", limit=2000)
+        active_futbol = repo.list_stream_candidates(category="FUTBOL", status="active", limit=2000)
+        log("Fútbol: {} direcciones pendientes, {} activas; {} enlaces web aceptados en esta pasada.".format(
+            len(pending_futbol), len(active_futbol), len(accepted_by_url)))
         # Only user-activated stream candidates are exported to the football M3U group.
         saved_futbol = repo.list_stream_candidates(category="FUTBOL", status="active", limit=500)
         futbol_entries = [{
@@ -461,6 +478,12 @@ def run_scan(
             "radios": radios,
             "accepted": accepted,
             "futbol": futbol_entries,
+            "pending_futbol": pending_futbol,
+            "active_futbol": active_futbol,
+            "messages_read": len(messages) if channels else 0,
+            "sources_scanned": len(channels),
+            "links_found": len(urls) if channels else 0,
+            "links_verified": len(accepted_by_url),
             "otras": other_telegram_entries + saved_other,
             "failures": failures,
             "removed_dead": removed_dead,
