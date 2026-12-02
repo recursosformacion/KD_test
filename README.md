@@ -27,3 +27,10 @@ Addon de Kodi con catálogo mundial de televisión, radio, fútbol y otras caden
 - `resources/lib/quality_checker.py`, `m3u_writer.py`: verificación de emisiones y M3U.
 - `resources/lib/storage/channel_repository.py`: persistencia SQLite con migración automática.
 - `tests/`: pruebas unitarias (`python -m unittest discover -s tests -v`).
+
+## Activación de emisiones de Fútbol (0.9.3)
+
+- Una URL detectada que supera la comprobación como HLS o flujo directo se activa automáticamente y se exporta al grupo `FUTBOL` de la M3U.
+- Las páginas web, plataformas no verificables y enlaces no disponibles permanecen pendientes y no se exportan como emisiones reproducibles.
+- La activación automática solo promociona candidatos pendientes. Los estados elegidos manualmente (`disabled` y `rejected`) se conservan en los escaneos posteriores.
+- La comprobación técnica no garantiza que el canal vaya a reproducirse correctamente en Kodi; esa verificación requiere probar la reproducción.
