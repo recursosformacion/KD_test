@@ -216,7 +216,6 @@ def run_scan(
             telegram_channels = [
                 ch for ch in all_channels.values()
                 if ch.get("source_type") in ("telegram", "manual")
-                and not ch.get("stream_url")
             ]
             active_and_suspect = [
                 ch["identifier"]
@@ -331,6 +330,16 @@ def run_scan(
                     "latency_ms": result.get("latency_ms", 0),
                     "availability": result.get("availability", "hls"),
                 }
+                # Keep every distinct emission as its own persistent candidate.
+                # The repository preserves the user's status on subsequent discoveries.
+                repo.upsert_stream_candidate(
+                    result["url"],
+                    title=candidate_entry["title"],
+                    source_channel=source,
+                    category=category,
+                    availability=result.get("availability", "unknown"),
+                    error="",
+                )
                 dedupe_key = result["url"].lower()
                 previous = accepted_by_url.get(dedupe_key)
                 if previous is None or candidate_entry["score"] > previous["score"]:
@@ -348,8 +357,7 @@ def run_scan(
                     best = best_by_channel.get(channel)
                     if best:
                         repo.update_availability(channel, best["availability"], stream_url=best["url"])
-                        if meta["status"] == "pending" and meta["source"] in ("auto_search", "backup", "discovered"):
-                            repo.set_status(channel, "active")
+                        # Discovery and verification never imply user activation.
 
             transitions = repo.apply_lifecycle(exclude_identifiers=failed_channels)
             if transitions:
@@ -366,7 +374,24 @@ def run_scan(
                 log("Resumen de enlaces descartados: {}".format(rejection_counts))
 
         accepted = rank_entries(list(accepted_by_url.values()))
-        futbol_entries = [e for e in accepted if e.get("group") == "FUTBOL"]
+        # Only user-activated stream candidates are exported to the football M3U group.
+        saved_futbol = repo.list_stream_candidates(category="FUTBOL", status="active", limit=500)
+        futbol_entries = [{
+            "url": item["url"],
+            "title": item.get("title") or item["url"],
+            "quality": "",
+            "group": "FUTBOL",
+            "is_radio": False,
+        } for item in saved_futbol]
+        # Preserve already-active legacy records from databases created before candidate separation.
+        legacy_futbol = [
+            {"url": ch["stream_url"], "title": ch.get("display_name") or ch["identifier"],
+             "quality": "", "group": "FUTBOL", "is_radio": False}
+            for ch in repo.query_channels(category="FUTBOL", status="active", playable_only=True, limit=500)
+            if ch.get("stream_url")
+        ]
+        known_urls = {item["url"].lower() for item in futbol_entries}
+        futbol_entries.extend(item for item in legacy_futbol if item["url"].lower() not in known_urls)
         other_telegram_entries = [e for e in accepted if e.get("group") != "FUTBOL"]
 
         national = []
