@@ -44,6 +44,41 @@ class StreamCandidateTests(unittest.TestCase):
         updated = self.repo.upsert_stream_candidate(url, "Directo", "telegram_a")
         self.assertEqual(updated["status"], "disabled")
 
+    def test_verified_futbol_candidate_is_auto_activated(self):
+        url = "https://cdn.example/live.m3u8"
+        saved = self.repo.upsert_stream_candidate(
+            url, "Directo", "telegram_a", category="FUTBOL",
+            availability="hls", auto_activate=True
+        )
+        self.assertEqual(saved["status"], "active")
+
+    def test_auto_activation_does_not_activate_web_pages(self):
+        url = "https://example.com/watch"
+        saved = self.repo.upsert_stream_candidate(
+            url, "Página", "telegram_a", category="FUTBOL",
+            availability="web_platform", auto_activate=True
+        )
+        self.assertEqual(saved["status"], "pending")
+
+    def test_auto_activation_preserves_disabled_and_rejected_choices(self):
+        for status in ("disabled", "rejected"):
+            url = "https://cdn.example/{}.m3u8".format(status)
+            self.repo.upsert_stream_candidate(url, "Directo", "telegram_a")
+            self.repo.set_stream_candidate_status(url, status)
+            updated = self.repo.upsert_stream_candidate(
+                url, "Directo", "telegram_a", availability="hls",
+                auto_activate=True
+            )
+            self.assertEqual(updated["status"], status)
+
+    def test_auto_activation_only_applies_to_futbol(self):
+        url = "https://cdn.example/radio.m3u8"
+        saved = self.repo.upsert_stream_candidate(
+            url, "Radio", "telegram_a", category="RADIOS",
+            availability="hls", auto_activate=True
+        )
+        self.assertEqual(saved["status"], "pending")
+
     def test_invalid_scheme_is_rejected(self):
         with self.assertRaises(ValueError):
             self.repo.upsert_stream_candidate("file:///etc/passwd")
