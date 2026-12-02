@@ -12,7 +12,7 @@ from resources.lib.storage.channel_repository import normalize_channel
 from resources.lib.telegram_client import TelegramSource
 from resources.lib.utils import log
 
-DEFAULT_MAX_CHANNELS_PER_SCAN = 25
+DEFAULT_MAX_CHANNELS_PER_SCAN = 50
 DEFAULT_MAX_DISCOVERY_DEPTH = 1
 DEFAULT_MAX_RESOLVE_PER_SCAN = 10
 DEFAULT_MAX_MESSAGES_PER_CHANNEL = 300
@@ -195,11 +195,11 @@ def run_scan(
     try:
         search_keywords = repo.active_keywords(config.get("search_keywords"))
         if channels_override is None and config.get("auto_discover") and search_keywords:
-            min_subs = config.get("min_subscribers", 5000)
+            min_subs = config.get("min_subscribers", 0)
             progress(5, "Buscando canales en Telegram (mín. {} suscriptores)…".format(min_subs))
             found = client.search_channels(
                 search_keywords,
-                limit_per_keyword=15,
+                limit_per_keyword=30,
                 min_subscribers=min_subs,
             )
             discovered_search = _register_new_candidates(repo, found, "auto_search", discovery_depth=0)
