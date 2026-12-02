@@ -52,7 +52,7 @@ jobs:
           root = pathlib.Path("package/plugin.video.matchfinder")
           manifest = ET.parse(root / "addon.xml").getroot()
           assert manifest.attrib["id"] == "plugin.video.matchfinder"
-          assert manifest.attrib["version"] == "0.9.0"
+          assert manifest.attrib["version"] == "0.9.1"
           assert (root / "addon.py").is_file()
           assert (root / "service.py").is_file()
           assert (root / "resources/lib/vendor/telethon").is_dir()
