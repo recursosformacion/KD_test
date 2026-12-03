@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.1" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.2" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.1: actualización de la lista de partidos con fuentes asociadas y reproducción directa;  menú principal simplificado en TV, RADIO y FÚTBOL; exportación independiente tv.m3u y radio.m3u; Fútbol deja de exportarse a IPTV Simple y admite club configurable (FC Barcelona por defecto).</news>
+    <news>0.10.2: corrección de navegación en las tres opciones del menú Fútbol; 0.10.1: actualización de la lista de partidos con fuentes asociadas y reproducción directa;  menú principal simplificado en TV, RADIO y FÚTBOL; exportación independiente tv.m3u y radio.m3u; Fútbol deja de exportarse a IPTV Simple y admite club configurable (FC Barcelona por defecto).</news>
   </extension>
 </addon>
