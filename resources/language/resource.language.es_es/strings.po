@@ -30,7 +30,7 @@ msgstr "Salida"
 
 msgctxt "#30011"
 msgid "M3U output folder"
-msgstr "Carpeta de la lista M3U"
+msgstr "Carpeta de las listas tv.m3u y radio.m3u"
 
 msgctxt "#30012"
 msgid "Link timeout (seconds)"
