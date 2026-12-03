@@ -644,110 +644,81 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
 
 
 def show_match_schedule(team_only=False):
+    """Render matches and their playable sources together in one Kodi listing."""
     config = load_config(ADDON)
     club = config.get("football_club") or "FC Barcelona"
     team_filter = club.replace("FC ", "").strip() if team_only else ""
 
     progress = xbmcgui.DialogProgress()
-    progress.create("MatchFinder", "Consultando horarios de partidos…")
+    progress.create("MatchFinder", "Consultando partidos y fuentes operativas…")
     try:
         matches = fetch_upcoming_matches(team_filter=team_filter, timeout=10)
+        candidates = repository().list_stream_candidates(
+            category="FUTBOL", status="active", limit=2000
+        )
+        operational = [
+            item for item in candidates
+            if item.get("availability") in ("hls", "direct_stream")
+            and item.get("url", "").lower().startswith(("http://", "https://"))
+        ]
+        grouped = []
+        for match in matches:
+            sources = [
+                item for item in operational
+                if source_matches_event(item, match)
+            ]
+            if sources:
+                grouped.append((match, sources))
     finally:
         progress.close()
 
-    if not matches:
-        notify("No hay partidos programados encontrados para ese filtro.")
+    xbmcplugin.setContent(HANDLE, "videos")
+    if not grouped:
+        xbmcplugin.endOfDirectory(HANDLE)
+        notify(
+            "No hay partidos con fuentes operativas asociadas. "
+            "No se muestran emisiones sin identificar.",
+            icon=xbmcgui.NOTIFICATION_WARNING,
+        )
         return
 
-    xbmcplugin.setContent(HANDLE, "videos")
-    for match in matches[:100]:
-        label = "{} · {} — {}".format(
-            "EN DIRECTO" if match["state"] == "in" else (match["kickoff_local"] or "Próximo"),
-            match["league"],
-            match["name"],
+    for match, sources in grouped[:100]:
+        match_label = "{} · {} — {}".format(
+            "EN DIRECTO" if match.get("state") == "in"
+            else (match.get("kickoff_local") or "Próximo"),
+            match.get("league") or "Fútbol",
+            match.get("name") or "Partido",
         )
-        details = match.get("status_detail") or "Programado"
-        add_item(
-            "{} [{}]".format(label, details),
-            action_url(
-                "match",
-                match_id=match.get("id", ""),
-                name=match.get("name", ""),
-                league=match.get("league", ""),
-                kickoff=match.get("kickoff_local", ""),
-                home=match.get("home_team", ""),
-                away=match.get("away_team", ""),
-                state=match.get("state", ""),
-                status=details,
+        header = xbmcgui.ListItem(label=match_label)
+        header.setInfo("video", {
+            "title": match.get("name") or "Partido",
+            "plot": "{} vs {}\n{}\n{}".format(
+                match.get("home_team") or "",
+                match.get("away_team") or "",
+                match.get("kickoff_local") or "",
+                match.get("status_detail") or "Programado",
             ),
-            is_folder=True,
-        )
-    xbmcplugin.endOfDirectory(HANDLE)
+            "mediatype": "video",
+        })
+        header.setProperty("IsPlayable", "false")
+        xbmcplugin.addDirectoryItem(HANDLE, "", header, isFolder=False)
 
-
-def show_match_detail(params):
-    match = {
-        "id": params.get("match_id", ""),
-        "name": params.get("name", "Partido"),
-        "league": params.get("league", ""),
-        "kickoff_local": params.get("kickoff", ""),
-        "home_team": params.get("home", ""),
-        "away_team": params.get("away", ""),
-        "state": params.get("state", ""),
-        "status_detail": params.get("status", ""),
-    }
-    candidates = repository().list_stream_candidates(category="FUTBOL", status="active", limit=2000)
-    sources = [
-        item for item in candidates
-        if item.get("availability") in ("hls", "direct_stream")
-        and source_matches_event(item, match)
-    ]
-
-    heading = "{} — {}".format(match["league"], match["name"])
-    xbmcplugin.setContent(HANDLE, "videos")
-    info = xbmcgui.ListItem(label=heading)
-    info.setInfo("video", {
-        "title": match["name"],
-        "plot": "{}\n{}\n{}\n{}".format(
-            match.get("home_team") or match["name"],
-            match.get("away_team") or "",
-            match.get("kickoff_local") or "",
-            match.get("status_detail") or "",
-        ),
-        "mediatype": "video",
-    })
-    xbmcplugin.addDirectoryItem(HANDLE, action_url("football_menu"), info, isFolder=False)
-
-    if len(sources) == 1:
-        source = sources[0]
-        play_stream_candidate(source["url"], source.get("title") or match["name"])
-        return
-
-    if sources:
         for index, source in enumerate(sources, 1):
-            label = "{}. {} [{}]".format(
-                index,
-                source.get("title") or "Emisión deportiva",
-                AVAILABILITY_BADGES.get(source.get("availability"), "Verificado"),
+            source_title = source.get("title") or "Emisión {}".format(index)
+            source_label = "    ▶ {} · {}".format(
+                source_title,
+                "HLS" if source.get("availability") == "hls" else "Directa",
             )
             add_item(
-                label,
-                action_url("play_candidate", url=source["url"], title=source.get("title") or match["name"]),
+                source_label,
+                action_url(
+                    "play_candidate",
+                    url=source["url"],
+                    title=match.get("name") or source_title,
+                ),
                 is_folder=False,
                 is_playable=True,
             )
-    else:
-        add_item(
-            "No hay emisiones verificadas asociadas a este partido",
-            action_url("scan"),
-            is_folder=False,
-        )
-        add_item(
-            "Buscar y comprobar nuevas fuentes deportivas",
-            action_url("scan"),
-            is_folder=False,
-        )
-        notify("No se han encontrado fuentes verificadas para este encuentro.", icon=xbmcgui.NOTIFICATION_WARNING)
 
     xbmcplugin.endOfDirectory(HANDLE)
 
@@ -1145,8 +1116,6 @@ def run():
         play_channel(params.get("identifier", ""))
     elif action == "play_candidate":
         play_stream_candidate(params.get("url", ""), params.get("title", "Partido"))
-    elif action == "match":
-        show_match_detail(params)
     elif action == "toggle_fav":
         toggle_favorite(params.get("identifier", ""))
     elif action == "change_cat":
