@@ -115,7 +115,7 @@ def football_menu():
     config = load_config(ADDON)
     club = config.get("football_club") or "FC Barcelona"
     # These entries invoke plugin actions that render a directory or dialog.
-    # Mark them as folders so Kodi executes the plugin URL instead of trying
+    # MatchFinder 0.10.2: mark them as folders so Kodi executes the plugin URL instead of trying
     # to resolve them as playable media items.
     add_item("Partidos de {}".format(club), action_url("schedule", team="1"), is_folder=True)
     add_item("Todos los partidos", action_url("schedule"), is_folder=True)
