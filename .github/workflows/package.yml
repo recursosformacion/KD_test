@@ -52,7 +52,7 @@ jobs:
           root = pathlib.Path("package/plugin.video.matchfinder")
           manifest = ET.parse(root / "addon.xml").getroot()
           assert manifest.attrib["id"] == "plugin.video.matchfinder"
-          assert manifest.attrib["version"] == "0.10.0"
+          assert manifest.attrib["version"] == "0.10.1"
           assert (root / "addon.py").is_file()
           assert (root / "service.py").is_file()
           assert (root / "resources/lib/vendor/telethon").is_dir()
@@ -69,7 +69,7 @@ jobs:
           from zipfile import ZIP_DEFLATED, ZipFile
 
           source = Path("package")
-          output = Path("dist/plugin.video.matchfinder-0.10.0.zip")
+          output = Path("dist/plugin.video.matchfinder-0.10.1.zip")
           output.parent.mkdir(parents=True, exist_ok=True)
           with ZipFile(output, "w", ZIP_DEFLATED) as archive:
               for path in sorted(source.rglob("*")):
@@ -88,6 +88,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: matchfinder-kodi-zip
-          path: dist/plugin.video.matchfinder-0.10.0.zip
+          path: dist/plugin.video.matchfinder-0.10.1.zip
           if-no-files-found: error
           retention-days: 30
