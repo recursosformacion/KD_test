@@ -16,6 +16,8 @@ from resources.lib.catalog_sources import CatalogRegistry
 from resources.lib.classifier import CATEGORIES, CATEGORY_LABELS, TOPICS
 from resources.lib.config import load_config
 from resources.lib.match_schedule import fetch_upcoming_matches
+from resources.lib.m3u_writer import write_m3u
+from resources.lib.national_tv import fetch_spanish_national_channels, fetch_spanish_radio_channels
 from resources.lib.qr_helper import generate_qr_png
 from resources.lib.scanner import run_scan
 from resources.lib.storage.channel_repository import ChannelRepository
@@ -85,20 +87,85 @@ def _channel_label(channel):
     return "{}{} [{}]".format(star, name, " · ".join(parts))
 
 
-# --- Main menu (actions-first: viewing happens in Kodi TV / Radio via IPTV Simple) ---
+# --- Main navigation: three independent areas ---
 
 def main_menu():
-    add_item("Buscar y verificar Fútbol (rápido)", action_url("scan"), is_folder=False)
-    add_item("Agenda de partidos (horarios hoy / próximos)", action_url("schedule"), is_folder=False)
-    add_item("Actualizar TDT y Radios (TDTChannels)", action_url("refresh_tdt"), is_folder=False)
-    add_item("Explorar / añadir canales del mundo", action_url("world_search"), is_folder=False)
-    add_item("Descubrir canales nuevos en Telegram", action_url("discover"), is_folder=False)
-    add_item("Gestión de canales", action_url("channels"), is_folder=False)
-    add_item("Gestionar palabras clave de búsqueda", action_url("keywords"), is_folder=False)
-    add_item("Invitaciones privadas detectadas (QR)", action_url("invites"), is_folder=False)
-    add_item("Mostrar ubicación de la lista M3U", action_url("show"), is_folder=False)
-    add_item("Configuración del addon", action_url("settings"), is_folder=False)
+    add_item("TV", action_url("tv_menu"), is_folder=True)
+    add_item("RADIO", action_url("radio_menu"), is_folder=True)
+    add_item("FÚTBOL", action_url("football_menu"), is_folder=True)
+    add_item("Actualizar listas TV y Radio", action_url("export_catalogs", refresh="1"), is_folder=False)
+    add_item("Configuración", action_url("settings"), is_folder=False)
     xbmcplugin.endOfDirectory(HANDLE)
+
+
+def tv_menu():
+    add_item("TDT nacionales y autonómicos", action_url("browse", category="TDT"), is_folder=True)
+    add_item("Otras cadenas", action_url("browse", category="OTRAS"), is_folder=True)
+    add_item("Generar / actualizar tv.m3u", action_url("export_catalogs", refresh="1"), is_folder=False)
+    xbmcplugin.endOfDirectory(HANDLE)
+
+
+def radio_menu():
+    add_item("Emisoras por país y región", action_url("browse", category="RADIOS"), is_folder=True)
+    add_item("Generar / actualizar radio.m3u", action_url("export_catalogs", refresh="1"), is_folder=False)
+    xbmcplugin.endOfDirectory(HANDLE)
+
+
+def football_menu():
+    config = load_config(ADDON)
+    club = config.get("football_club") or "FC Barcelona"
+    add_item("Partidos de {}".format(club), action_url("schedule", team="1"), is_folder=False)
+    add_item("Todos los partidos", action_url("schedule"), is_folder=False)
+    add_item("Buscar y comprobar fuentes deportivas", action_url("scan"), is_folder=False)
+    xbmcplugin.endOfDirectory(HANDLE)
+
+
+def export_catalog_m3us(refresh=False):
+    """Refresh Spanish free-to-air catalogues if requested and write TV/Radio separately."""
+    config = load_config(ADDON)
+    repo = ChannelRepository(config["channel_db_path"])
+    if refresh:
+        progress = xbmcgui.DialogProgress()
+        progress.create("MatchFinder", "Actualizando catálogos de TV y Radio…")
+        try:
+            if config.get("include_national_tv", True):
+                channels = fetch_spanish_national_channels(
+                    timeout=config.get("timeout", 10),
+                    include_regional=config.get("include_regional_tv", True),
+                )
+                for channel in channels:
+                    repo.upsert_catalog_channel(channel)
+            if config.get("include_national_radios", True):
+                stations = fetch_spanish_radio_channels(
+                    timeout=config.get("timeout", 10),
+                    include_regional=False,
+                )
+                for station in stations:
+                    repo.upsert_catalog_channel(station)
+        finally:
+            progress.close()
+
+    tv_entries, radio_entries = [], []
+    for channel in repo.list_channels():
+        if channel.get("status") != "active" or not channel.get("stream_url"):
+            continue
+        category = channel.get("category") or "OTRAS"
+        entry = {
+            "url": channel["stream_url"],
+            "title": channel.get("display_name") or channel["identifier"],
+            "tvg_id": channel.get("tvg_id", ""),
+            "tvg_logo": channel.get("tvg_logo", ""),
+            "group": ("TDT - {}".format(channel.get("region")) if category == "TDT" and channel.get("region") else category),
+            "is_radio": category == "RADIOS" or bool(channel.get("is_radio")),
+        }
+        if category == "RADIOS" or entry["is_radio"]:
+            radio_entries.append(entry)
+        elif category != "FUTBOL":
+            tv_entries.append(entry)
+
+    write_m3u(config["tv_m3u_path"], tv_entries)
+    write_m3u(config["radio_m3u_path"], radio_entries)
+    notify("Listas actualizadas: {} canales de TV y {} emisoras.".format(len(tv_entries), len(radio_entries)))
 
 
 def admin_menu():
@@ -562,27 +629,10 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
             self.close()
 
 
-def show_match_schedule():
-    choice = xbmcgui.Dialog().select(
-        "Agenda de partidos — ¿qué quieres consultar?",
-        [
-            "Partidos del FC Barcelona",
-            "Todos los partidos de hoy y próximos (ligas principales)",
-            "Buscar por equipo o competición",
-        ],
-    )
-    if choice < 0:
-        return
-    team_filter = ""
-    if choice == 0:
-        team_filter = "Barcelona"
-    elif choice == 2:
-        team_filter = (xbmcgui.Dialog().input(
-            "Equipo o competición (ej. Real Madrid, Champions)",
-            type=xbmcgui.INPUT_ALPHANUM,
-        ) or "").strip()
-        if not team_filter:
-            return
+def show_match_schedule(team_only=False):
+    config = load_config(ADDON)
+    club = config.get("football_club") or "FC Barcelona"
+    team_filter = club.replace("FC ", "").strip() if team_only else ""
 
     progress = xbmcgui.DialogProgress()
     progress.create("MatchFinder", "Consultando horarios de partidos…")
@@ -973,11 +1023,11 @@ def scan(channels_override=None, refresh_tdt_radios=False):
 
 
 def show_m3u_location():
-    path = load_config(ADDON)["m3u_path"]
-    if not os.path.isfile(path):
-        notify("Todavía no existe la lista M3U.", icon=xbmcgui.NOTIFICATION_WARNING)
-        return
-    xbmcgui.Dialog().ok("MatchFinder", "Lista M3U generada en:\n{}".format(path))
+    config = load_config(ADDON)
+    xbmcgui.Dialog().ok(
+        "MatchFinder",
+        "TV: {}\nRadio: {}".format(config["tv_m3u_path"], config["radio_m3u_path"]),
+    )
 
 
 def run():
@@ -1009,12 +1059,20 @@ def run():
         ch = repository().get_channel(params.get("identifier", ""))
         if ch:
             manage_channel(ch)
+    elif action == "tv_menu":
+        tv_menu()
+    elif action == "radio_menu":
+        radio_menu()
+    elif action == "football_menu":
+        football_menu()
+    elif action == "export_catalogs":
+        export_catalog_m3us(refresh=params.get("refresh") == "1")
     elif action == "admin":
         admin_menu()
     elif action == "scan":
         scan(refresh_tdt_radios=False)
     elif action == "schedule":
-        show_match_schedule()
+        show_match_schedule(team_only=params.get("team") == "1")
     elif action == "refresh_tdt":
         scan(refresh_tdt_radios=True)
     elif action == "discover":
