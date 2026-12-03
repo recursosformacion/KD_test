@@ -62,14 +62,17 @@ jobs:
               assert any((root / "resources/lib/vendor").glob(dependency + "*")), dependency
           print("Kodi add-on layout and bundled Python dependencies validated")
           PY
+          echo "ADDON_VERSION=$(python -c 'import xml.etree.ElementTree as ET; print(ET.parse("package/plugin.video.matchfinder/addon.xml").getroot().attrib["version"])')" >> "$GITHUB_ENV"
 
       - name: Create and inspect Kodi ZIP
         run: |
           python - <<'PY'
+          import os
           from pathlib import Path
           from zipfile import ZIP_DEFLATED, ZipFile
 
           source = Path("package")
+          version = os.environ["ADDON_VERSION"]
           output = Path(f"dist/plugin.video.matchfinder-{version}.zip")
           output.parent.mkdir(parents=True, exist_ok=True)
           with ZipFile(output, "w", ZIP_DEFLATED) as archive:
