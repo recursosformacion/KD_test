@@ -79,6 +79,7 @@ def load_config(addon):
         "group_order": _parse_csv(addon.getSetting("group_order") or "FUTBOL, TDT - Nacional, TDT - Cataluña"),
         "lookback_hours": _parse_int(addon.getSetting("lookback_hours"), 24, minimum=1, maximum=48),
         "timeout": _parse_int(addon.getSetting("timeout"), 10, minimum=3, maximum=30),
+        "football_club": (addon.getSetting("football_club") or "FC Barcelona").strip() or "FC Barcelona",
         "m3u_path": tv_m3u_path,  # legacy key: now points to the TV playlist
         "m3u_directory": output_directory,
         "tv_m3u_path": tv_m3u_path,
