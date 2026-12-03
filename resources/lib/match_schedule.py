@@ -3,6 +3,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
+import re
+import unicodedata
 from urllib.request import Request, urlopen
 
 from resources.lib.utils import log
@@ -52,8 +54,25 @@ def parse_espn_scoreboard(payload, league_label=""):
         state = (status_type.get("state") or "").lower()  # pre, in, post
         detail = (status_type.get("shortDetail") or status_type.get("description") or "").strip()
 
+        competitors = ((event.get("competitions") or [{}])[0].get("competitors") or [])
+        teams = []
+        for competitor in competitors:
+            team = competitor.get("team") or {}
+            team_name = (team.get("displayName") or team.get("name") or "").strip()
+            if team_name:
+                teams.append(team_name)
+        home_team = next((team.get("displayName") or team.get("name") or ""
+                          for competitor in competitors if competitor.get("homeAway") == "home"
+                          for team in [competitor.get("team") or {}]), "")
+        away_team = next((team.get("displayName") or team.get("name") or ""
+                          for competitor in competitors if competitor.get("homeAway") == "away"
+                          for team in [competitor.get("team") or {}]), "")
         matches.append({
+            "id": str(event.get("id") or ""),
             "name": name,
+            "teams": teams,
+            "home_team": home_team,
+            "away_team": away_team,
             "league": league_name,
             "kickoff_utc": kickoff_utc,
             "kickoff_local": local_dt.strftime("%d/%m %H:%M") if local_dt else "",
@@ -78,6 +97,37 @@ def _fetch_league(slug, label, timeout=8):
         log("No se pudo cargar agenda para {}: {}".format(label, exc))
         return []
 
+
+
+def _normalise_words(value):
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return set(re.findall(r"[a-z0-9]+", text.casefold()))
+
+
+def _team_match_terms(team_name):
+    words = _normalise_words(team_name)
+    words.discard("fc")
+    words.discard("cf")
+    words.discard("ac")
+    words.discard("club")
+    if "barcelona" in words:
+        words.add("barca")
+    return {word for word in words if len(word) >= 4}
+
+
+def source_matches_event(candidate, match):
+    """Associate only when source metadata identifies both opponents."""
+    haystack = _normalise_words("{} {}".format(
+        candidate.get("title", ""), candidate.get("source_channel", "")
+    ))
+    home = _team_match_terms(match.get("home_team") or "")
+    away = _team_match_terms(match.get("away_team") or "")
+    if not home or not away:
+        teams = match.get("teams") or []
+        if len(teams) >= 2:
+            home, away = _team_match_terms(teams[0]), _team_match_terms(teams[1])
+    return bool(home and away and (home & haystack) and (away & haystack))
 
 def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8):
     """Fetch upcoming/live matches across major football leagues, optionally filtered by team."""
