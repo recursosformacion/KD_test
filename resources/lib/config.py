@@ -3,7 +3,8 @@ import os
 
 import xbmcvfs
 
-M3U_FILENAME = "matchfinder.m3u"
+TV_M3U_FILENAME = "tv.m3u"
+RADIO_M3U_FILENAME = "radio.m3u"
 
 
 def _translate(path):
@@ -18,14 +19,14 @@ def _profile_path(addon):
     return path
 
 
-def _resolve_m3u_path(configured, profile):
-    """The setting stores a folder; legacy values may point to a .m3u file."""
+def _resolve_m3u_directory(configured, profile):
+    """Resolve the shared output directory, accepting legacy file selections."""
     if not configured:
-        return os.path.join(profile, M3U_FILENAME)
+        return profile
     configured = _translate(configured)
     if configured.lower().endswith((".m3u", ".m3u8")):
-        return configured
-    return os.path.join(configured, M3U_FILENAME)
+        return os.path.dirname(configured) or profile
+    return configured
 
 
 def _parse_bool(value, default=False):
@@ -55,7 +56,9 @@ def _parse_csv(value):
 
 def load_config(addon):
     profile = _profile_path(addon)
-    configured_path = _resolve_m3u_path(addon.getSetting("m3u_path").strip(), profile)
+    output_directory = _resolve_m3u_directory(addon.getSetting("m3u_path").strip(), profile)
+    tv_m3u_path = os.path.join(output_directory, TV_M3U_FILENAME)
+    radio_m3u_path = os.path.join(output_directory, RADIO_M3U_FILENAME)
     return {
         "api_id": _parse_int(addon.getSetting("api_id"), 0, minimum=0),
         "api_hash": addon.getSetting("api_hash").strip(),
@@ -76,5 +79,8 @@ def load_config(addon):
         "group_order": _parse_csv(addon.getSetting("group_order") or "FUTBOL, TDT - Nacional, TDT - Cataluña"),
         "lookback_hours": _parse_int(addon.getSetting("lookback_hours"), 24, minimum=1, maximum=48),
         "timeout": _parse_int(addon.getSetting("timeout"), 10, minimum=3, maximum=30),
-        "m3u_path": configured_path,
+        "m3u_path": tv_m3u_path,  # legacy key: now points to the TV playlist
+        "m3u_directory": output_directory,
+        "tv_m3u_path": tv_m3u_path,
+        "radio_m3u_path": radio_m3u_path,
     }
