@@ -681,11 +681,7 @@ def show_match_schedule(team_only=False):
 
     xbmcplugin.setContent(HANDLE, "videos")
     if not grouped:
-        add_item(
-            "No hay partidos con una emisión reproducible disponible",
-            action_url("noop"),
-            is_folder=False,
-        )
+        notify("No hay partidos con una emisión reproducible disponible.")
         xbmcplugin.endOfDirectory(HANDLE)
         return
 
@@ -699,7 +695,7 @@ def show_match_schedule(team_only=False):
         item = xbmcgui.ListItem(label=match_label)
         item.setInfo("video", {
             "title": match.get("name") or "Partido",
-            "plot": "{} vs {}\\n{}\\n{}".format(
+            "plot": "{} vs {}\n{}\n{}".format(
                 match.get("home_team") or "",
                 match.get("away_team") or "",
                 match.get("kickoff_local") or "",
