@@ -57,7 +57,7 @@ def run_startup_scan():
         if national or radios or futbol or otras:
             xbmcgui.Dialog().notification(
                 "MatchFinder",
-                "M3U lista: {} TDT + {} RADIOS + {} FUTBOL + {} OTRAS.".format(
+                "Listas separadas actualizadas: {} TDT + {} Radio. Fútbol: {} fuentes verificadas; {} otras.".format(
                     len(national), len(radios), len(futbol), len(otras)
                 ),
                 xbmcgui.NOTIFICATION_INFO,
