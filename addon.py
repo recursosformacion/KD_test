@@ -114,12 +114,9 @@ def radio_menu():
 def football_menu():
     config = load_config(ADDON)
     club = config.get("football_club") or "FC Barcelona"
-    # These entries invoke plugin actions that render a directory or dialog.
-    # MatchFinder 0.10.2: mark them as folders so Kodi executes the plugin URL instead of trying
-    # to resolve them as playable media items.
     add_item("Partidos de {}".format(club), action_url("schedule", team="1"), is_folder=True)
     add_item("Todos los partidos", action_url("schedule"), is_folder=True)
-    add_item("Buscar y comprobar fuentes deportivas", action_url("scan"), is_folder=True)
+    add_item("Buscar y comprobar fuentes deportivas", action_url("scan"), is_folder=False)
     xbmcplugin.endOfDirectory(HANDLE)
 
 
@@ -676,21 +673,25 @@ def show_match_schedule(team_only=False):
         progress.close()
 
     xbmcplugin.setContent(HANDLE, "videos")
-    if not grouped:
-        xbmcplugin.endOfDirectory(HANDLE)
-        notify(
-            "No hay partidos con fuentes operativas asociadas. "
-            "No se muestran emisiones sin identificar.",
-            icon=xbmcgui.NOTIFICATION_WARNING,
+    if not matches:
+        add_item(
+            "No hay partidos programados encontrados — Buscar fuentes ahora",
+            action_url("scan"),
+            is_folder=False,
         )
+        xbmcplugin.endOfDirectory(HANDLE)
         return
 
-    for match, sources in grouped[:100]:
-        match_label = "{} · {} — {}".format(
-            "EN DIRECTO" if match.get("state") == "in"
-            else (match.get("kickoff_local") or "Próximo"),
+    grouped_map = {id(m): sources for m, sources in grouped}
+    for match in matches[:100]:
+        sources = grouped_map.get(id(match), [])
+        when = "EN DIRECTO" if match.get("state") == "in" else (match.get("kickoff_local") or "Próximo")
+        suffix = " [{} fuente(s)]".format(len(sources)) if sources else " [Sin fuentes verificadas]"
+        match_label = "{} · {} — {}{}".format(
+            when,
             match.get("league") or "Fútbol",
             match.get("name") or "Partido",
+            suffix,
         )
         header = xbmcgui.ListItem(label=match_label)
         header.setInfo("video", {
@@ -704,7 +705,7 @@ def show_match_schedule(team_only=False):
             "mediatype": "video",
         })
         header.setProperty("IsPlayable", "false")
-        xbmcplugin.addDirectoryItem(HANDLE, "", header, isFolder=False)
+        xbmcplugin.addDirectoryItem(HANDLE, action_url("scan"), header, isFolder=False)
 
         for index, source in enumerate(sources, 1):
             source_title = source.get("title") or "Emisión {}".format(index)
