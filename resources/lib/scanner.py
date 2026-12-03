@@ -447,7 +447,7 @@ def run_scan(
             item for item in all_futbol_candidates
             if item.get("availability") in ("hls", "direct_stream")
         ]
-        log("Fútbol: {} emisiones verificadas exportadas a M3U ({} descartadas por no ser flujo multimedia).".format(
+        log("Fútbol: {} emisiones verificadas disponibles en el catálogo interno ({} no reproducibles); no se exportan a M3U.".format(
             len(saved_futbol),
             len(all_futbol_candidates) - len(saved_futbol)))
         futbol_entries = [{
