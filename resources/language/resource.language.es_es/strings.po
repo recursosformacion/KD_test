@@ -87,3 +87,11 @@ msgstr "Profundidad máxima de exploración t.me"
 msgctxt "#30027"
 msgid "Max messages per channel"
 msgstr "Máximo de mensajes por canal"
+
+msgctxt "#30030"
+msgid "Football"
+msgstr "Fútbol"
+
+msgctxt "#30031"
+msgid "Club to follow"
+msgstr "Club cuyos partidos seguir"
