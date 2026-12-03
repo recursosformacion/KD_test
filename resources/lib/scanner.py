@@ -510,24 +510,32 @@ def run_scan(
             if ch.get("stream_url")
         ]
 
-        combined = order_m3u_entries(
-            futbol_entries + national + other_telegram_entries + saved_other + radios,
-            priority_groups=config.get("group_order") or DEFAULT_GROUP_ORDER,
-        )
-        if combined:
-            progress(98, "Guardando lista M3U (FUTBOL, Nacional, Cataluña y resto)…")
-            write_m3u(config["m3u_path"], combined)
-            log("M3U creada en {} ({} TDT + {} RADIOS + {} FUTBOL + {} OTRAS)".format(
-                config["m3u_path"],
-                len(national),
-                len(radios),
-                len(futbol_entries),
-                len(other_telegram_entries) + len(saved_other),
-            ))
+        # TV and Radio are exported independently. Football is no longer an IPTV
+        # Simple Client playlist: it will be browsed and played inside MatchFinder.
+        tv_entries = [
+            entry for entry in (other_telegram_entries + saved_other + national)
+            if not entry.get("is_radio") and entry.get("group") != "RADIOS"
+        ]
+        radio_entries = [
+            entry for entry in (radios + other_telegram_entries)
+            if entry.get("is_radio") or entry.get("group") == "RADIOS"
+        ]
+        tv_entries = order_m3u_entries(tv_entries, priority_groups=config.get("group_order") or DEFAULT_GROUP_ORDER)
+        radio_entries = order_m3u_entries(radio_entries, priority_groups=("RADIOS",))
+
+        progress(98, "Guardando listas independientes de TV y Radio…")
+        write_m3u(config.get("tv_m3u_path") or config["m3u_path"], tv_entries)
+        write_m3u(config.get("radio_m3u_path") or config["m3u_path"] + ".radio.m3u", radio_entries)
+        log("Listas creadas: {} ({} TV) y {} ({} Radio). Fútbol queda dentro de MatchFinder.".format(
+            config.get("tv_m3u_path") or config["m3u_path"],
+            len(tv_entries),
+            config.get("radio_m3u_path") or config["m3u_path"] + ".radio.m3u",
+            len(radio_entries),
+        ))
 
         return {
             "canceled": False,
-            "no_channels": not channels and not combined,
+            "no_channels": not channels and not tv_entries and not radio_entries and not futbol_entries,
             "national": national,
             "radios": radios,
             "accepted": accepted,
@@ -544,7 +552,9 @@ def run_scan(
             "discovered_search": discovered_search,
             "discovered_backups": discovered_backups,
             "discovered_invites": discovered_invites,
-            "m3u_path": config["m3u_path"],
+            "m3u_path": config.get("tv_m3u_path") or config["m3u_path"],
+            "tv_m3u_path": config.get("tv_m3u_path") or config["m3u_path"],
+            "radio_m3u_path": config.get("radio_m3u_path") or config["m3u_path"] + ".radio.m3u",
         }
     finally:
         client.close()
