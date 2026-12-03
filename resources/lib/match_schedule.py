@@ -113,7 +113,7 @@ def _team_match_terms(team_name):
     words.discard("club")
     if "barcelona" in words:
         words.add("barca")
-    return {word for word in words if len(word) >= 4}
+    return {word for word in words if len(word) >= 3}
 
 
 def source_matches_event(candidate, match):
