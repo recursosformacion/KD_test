@@ -644,13 +644,13 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
 
 
 def show_match_schedule(team_only=False):
-    """Render matches and their playable sources together in one Kodi listing."""
+    """Show only matches with a verified playable source; selecting one plays it."""
     config = load_config(ADDON)
     club = config.get("football_club") or "FC Barcelona"
     team_filter = club.replace("FC ", "").strip() if team_only else ""
 
     progress = xbmcgui.DialogProgress()
-    progress.create("MatchFinder", "Consultando partidos y fuentes operativas…")
+    progress.create("MatchFinder", "Comprobando partidos con emisiones disponibles…")
     try:
         matches = fetch_upcoming_matches(team_filter=team_filter, timeout=10)
         candidates = repository().list_stream_candidates(
@@ -668,35 +668,38 @@ def show_match_schedule(team_only=False):
                 if source_matches_event(item, match)
             ]
             if sources:
-                grouped.append((match, sources))
+                # A match is listed only when at least one source passed verification.
+                # Prefer HLS, then stable alphabetical ordering for deterministic choice.
+                sources.sort(key=lambda item: (
+                    0 if item.get("availability") == "hls" else 1,
+                    (item.get("title") or "").casefold(),
+                    item.get("url") or "",
+                ))
+                grouped.append((match, sources[0]))
     finally:
         progress.close()
 
     xbmcplugin.setContent(HANDLE, "videos")
-    if not matches:
+    if not grouped:
         add_item(
-            "No hay partidos programados encontrados — Buscar fuentes ahora",
-            action_url("scan"),
+            "No hay partidos con una emisión reproducible disponible",
+            action_url("noop"),
             is_folder=False,
         )
         xbmcplugin.endOfDirectory(HANDLE)
         return
 
-    grouped_map = {id(m): sources for m, sources in grouped}
-    for match in matches[:100]:
-        sources = grouped_map.get(id(match), [])
+    for match, source in grouped[:100]:
         when = "EN DIRECTO" if match.get("state") == "in" else (match.get("kickoff_local") or "Próximo")
-        suffix = " [{} fuente(s)]".format(len(sources)) if sources else " [Sin fuentes verificadas]"
-        match_label = "{} · {} — {}{}".format(
+        match_label = "{} · {} — {}".format(
             when,
             match.get("league") or "Fútbol",
             match.get("name") or "Partido",
-            suffix,
         )
-        header = xbmcgui.ListItem(label=match_label)
-        header.setInfo("video", {
+        item = xbmcgui.ListItem(label=match_label)
+        item.setInfo("video", {
             "title": match.get("name") or "Partido",
-            "plot": "{} vs {}\n{}\n{}".format(
+            "plot": "{} vs {}\\n{}\\n{}".format(
                 match.get("home_team") or "",
                 match.get("away_team") or "",
                 match.get("kickoff_local") or "",
@@ -704,25 +707,17 @@ def show_match_schedule(team_only=False):
             ),
             "mediatype": "video",
         })
-        header.setProperty("IsPlayable", "false")
-        xbmcplugin.addDirectoryItem(HANDLE, action_url("scan"), header, isFolder=False)
-
-        for index, source in enumerate(sources, 1):
-            source_title = source.get("title") or "Emisión {}".format(index)
-            source_label = "    ▶ {} · {}".format(
-                source_title,
-                "HLS" if source.get("availability") == "hls" else "Directa",
-            )
-            add_item(
-                source_label,
-                action_url(
-                    "play_candidate",
-                    url=source["url"],
-                    title=match.get("name") or source_title,
-                ),
-                is_folder=False,
-                is_playable=True,
-            )
+        item.setProperty("IsPlayable", "true")
+        xbmcplugin.addDirectoryItem(
+            HANDLE,
+            action_url(
+                "play_candidate",
+                url=source["url"],
+                title=match.get("name") or source.get("title") or "Partido",
+            ),
+            item,
+            isFolder=False,
+        )
 
     xbmcplugin.endOfDirectory(HANDLE)
 
