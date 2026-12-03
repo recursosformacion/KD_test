@@ -113,6 +113,10 @@ def _team_match_terms(team_name):
     words.discard("club")
     if "barcelona" in words:
         words.add("barca")
+    if "paris" in words and ("saint" in words or "germain" in words):
+        words.add("psg")
+    if "manchester" in words and "united" in words:
+        words.add("manutd")
     return {word for word in words if len(word) >= 3}
 
 
