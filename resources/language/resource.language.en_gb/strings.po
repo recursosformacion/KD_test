@@ -87,3 +87,11 @@ msgstr ""
 msgctxt "#30027"
 msgid "Max messages per channel"
 msgstr ""
+
+msgctxt "#30030"
+msgid "Football"
+msgstr "Football"
+
+msgctxt "#30031"
+msgid "Club to follow"
+msgstr "Club to follow"
