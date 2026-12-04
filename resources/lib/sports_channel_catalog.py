@@ -8,10 +8,43 @@ import os
 import re
 import time
 import unicodedata
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 SPORTS_PLAYLIST_URL = "https://iptv-org.github.io/iptv/categories/sports.m3u"
 CACHE_TTL_SECONDS = 900
+
+# Direct feeds are eligible for automatic playback only when hosted by a
+# broadcaster's own domain. Community playlist entries on unrelated hosts
+# remain useful as catalogue metadata, but are not trusted as playable sources.
+OFFICIAL_BROADCASTER_DOMAINS = (
+    "rtve.es",
+    "ccma.cat",
+    "3cat.cat",
+    "eitb.eus",
+    "cartv.es",
+    "crtvg.gal",
+    "tvg.gal",
+    "rtpa.es",
+    "ib3.org",
+    "cmmplay.es",
+    "canalextremadura.es",
+)
+
+
+def is_official_broadcaster_url(url):
+    """Return true only for HTTPS URLs on a recognised broadcaster domain."""
+    try:
+        parsed = urlsplit(str(url or "").strip())
+        host = (parsed.hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    return bool(
+        parsed.scheme == "https"
+        and host
+        and any(host == domain or host.endswith("." + domain)
+                for domain in OFFICIAL_BROADCASTER_DOMAINS)
+    )
 
 
 def _normalise_name(value):
