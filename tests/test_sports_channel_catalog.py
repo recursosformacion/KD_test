@@ -4,6 +4,7 @@ import unittest
 from resources.lib.sports_channel_catalog import (
     channel_names_match,
     parse_sports_playlist,
+    is_official_broadcaster_url,
 )
 
 
