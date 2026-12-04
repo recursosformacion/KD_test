@@ -20,7 +20,8 @@ def _normalise_name(value):
     text = re.sub(r"\([^)]*\)|\[[^]]*\]", " ", text)
     text = re.sub(r"\b(?:\d{3,4}p|uhd|fhd|hd|sd|4k)\b", " ", text)
     text = re.sub(r"[^a-z0-9]+", " ", text)
-    return " ".join(text.split())
+    words = [word for word in text.split() if word != "3cat"]
+    return " ".join(words)
 
 
 def channel_names_match(schedule_name, catalogue_name):
