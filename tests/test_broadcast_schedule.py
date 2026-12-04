@@ -119,11 +119,24 @@ class BroadcastScheduleTests(unittest.TestCase):
                 "channels": ["Esport3"],
                 "state": "prematch",
             }]
+            before_window = datetime(2026, 12, 4, 19, 44, 59, tzinfo=timezone.utc)
+            at_window = datetime(2026, 12, 4, 19, 45, tzinfo=timezone.utc)
             before = datetime(2026, 12, 4, 19, 59, tzinfo=timezone.utc)
             at_start = datetime(2026, 12, 4, 20, 0, tzinfo=timezone.utc)
             after = datetime(2026, 12, 4, 20, 1, tzinfo=timezone.utc)
             after_grace = datetime(2026, 12, 4, 20, 11, tzinfo=timezone.utc)
-            self.assertEqual(len(broadcasts.retain_future_broadcasts(announced, cache_path, before)), 1)
+            self.assertEqual(
+                broadcasts.retain_future_broadcasts(announced, cache_path, before_window)[0]["schedule_state"],
+                "scheduled",
+            )
+            self.assertEqual(
+                broadcasts.retain_future_broadcasts([], cache_path, at_window)[0]["schedule_state"],
+                "precheck",
+            )
+            self.assertEqual(
+                broadcasts.retain_future_broadcasts([], cache_path, before)[0]["schedule_state"],
+                "precheck",
+            )
             self.assertEqual(
                 broadcasts.retain_future_broadcasts([], cache_path, at_start)[0]["schedule_state"],
                 "awaiting_stream",
