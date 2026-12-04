@@ -48,7 +48,9 @@ def _team_filter_matches(team_name, team_filter):
     """Match the selected club, not any opponent sharing one word."""
     wanted = _team_tokens(team_filter)
     actual = _team_tokens(team_name)
-    if wanted == {"barca"}:
+    if "barcelona" in wanted:
+        wanted.discard("barca")
+    elif wanted == {"barca"}:
         wanted = {"barcelona"}
     if "barcelona" in actual:
         actual.discard("barca")
