@@ -98,7 +98,7 @@ def _fetch_league(slug, label, timeout=8):
     try:
         req = Request(
             url,
-            headers={"User-Agent": "MatchFinder-Kodi/0.10.15", "Accept": "application/json"},
+            headers={"User-Agent": "MatchFinder-Kodi/0.10.16", "Accept": "application/json"},
         )
         with urlopen(req, timeout=timeout) as resp:
             payload = json.loads(resp.read().decode("utf-8", "replace"))
