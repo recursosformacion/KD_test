@@ -1,0 +1,89 @@
+# -*- coding: utf-8 -*-
+import json
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+from resources.lib import broadcast_schedule as broadcasts
+
+
+SAMPLE = {
+    "ok": True,
+    "meta": {"date_et": "2026-12-03", "count": 1, "total_for_date": 1},
+    "matches": [{
+        "id": 3929618,
+        "sport": "soccer",
+        "league": "Spanish LaLiga",
+        "country": "Spain",
+        "home_team": "Deportivo Alavés",
+        "away_team": "Espanyol",
+        "kickoff_utc": "2026-12-04T20:00:00Z",
+        "status": "prematch",
+        "match_url": "https://tvevents.org/Soccer.php/Deportivo-Alaves---Espanyol/446142/",
+        "tv_channels": [
+            "LaLiga TV Bar (Esp)",
+            "M+ LaLiga (Esp)",
+            "DAZN Portugal",
+            "Sky Sports Main Event (Gbr)",
+            "LaLiga TV Bar (Esp)",
+        ],
+    }, {
+        "id": 100,
+        "league": "English Premier League",
+        "home_team": "Arsenal",
+        "away_team": "Chelsea",
+        "kickoff_utc": "2026-12-04T21:00:00Z",
+        "status": "prematch",
+        "tv_channels": ["Sky Sports (Gbr)", "DAZN Portugal"],
+    }, {
+        "id": 101,
+        "league": "Spanish LaLiga",
+        "home_team": "Barcelona",
+        "away_team": "Celta Vigo",
+        "kickoff_utc": "2026-12-04T21:00:00Z",
+        "status": "finished",
+        "tv_channels": ["M+ LaLiga (Esp)"],
+    }],
+}
+
+
+class BroadcastScheduleTests(unittest.TestCase):
+    def test_only_live_or_upcoming_matches_with_spanish_channels_are_returned(self):
+        result = broadcasts.parse_tvevents_payload(SAMPLE)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["id"], "3929618")
+        self.assertEqual(result[0]["channels"], ["LaLiga TV Bar (Esp)", "M+ LaLiga (Esp)"])
+        self.assertEqual(result[0]["home_team"], "Deportivo Alavés")
+
+    def test_team_filter_matches_barcelona_alias(self):
+        sample = dict(SAMPLE)
+        sample["matches"] = [dict(SAMPLE["matches"][0], home_team="FC Barcelona")]
+        result = broadcasts.parse_tvevents_payload(sample, team_filter="Barça")
+        self.assertEqual(len(result), 1)
+
+    def test_country_suffix_is_not_confused_with_foreign_channels(self):
+        self.assertTrue(broadcasts._is_spanish_channel("LaLiga TV Bar (Esp)"))
+        self.assertTrue(broadcasts._is_spanish_channel("DAZN España"))
+        self.assertFalse(broadcasts._is_spanish_channel("DAZN Portugal"))
+        self.assertFalse(broadcasts._is_spanish_channel("Sky Sports Main Event (Gbr)"))
+
+    def test_invalid_payload_is_rejected(self):
+        with self.assertRaises(ValueError):
+            broadcasts.parse_tvevents_payload({"ok": False})
+
+    def test_fresh_cache_avoids_second_network_request(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = os.path.join(directory, "broadcasts.json")
+            response = mock.MagicMock()
+            response.__enter__.return_value.read.return_value = json.dumps(SAMPLE).encode("utf-8")
+            with mock.patch.object(broadcasts, "urlopen", return_value=response) as request:
+                first = broadcasts.fetch_spanish_broadcasts(cache_path=cache_path)
+                second = broadcasts.fetch_spanish_broadcasts(cache_path=cache_path)
+            self.assertEqual(len(first), 1)
+            self.assertEqual(len(second), 1)
+            request.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()

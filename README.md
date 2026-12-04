@@ -25,6 +25,14 @@ El club seguido es configurable (por defecto FC Barcelona) y la agenda puede mos
 
 La asociación automática de fuentes con cada partido y la comprobación específica por encuentro son la siguiente fase de desarrollo; esta versión todavía no garantiza que haya una fuente disponible para cada partido ni que un enlace verificado vaya a reproducirse en Kodi.
 
+### Guía de emisiones en España (0.10.5)
+
+- Añade una consulta independiente a la API JSON pública de TVEvents.org para identificar los canales españoles asociados a los partidos del día.
+- Solo muestra canales identificados por el proveedor como España; excluye los partidos sin canales españoles y los ya finalizados.
+- La respuesta se almacena localmente durante 60 segundos y se puede reutilizar como máximo 15 minutos si falla la conexión.
+- Esta guía identifica canales y plataformas; no obtiene direcciones de vídeo ni sustituye la reproducción verificada del apartado FÚTBOL.
+- Uso personal no comercial y atribución a TVEvents.org; la consulta respeta su límite publicado de una petición cada cinco segundos.
+
 ## Seguridad y compatibilidad
 
 - No se entra automáticamente en grupos privados ni se eluden restricciones, DRM o autenticación.
