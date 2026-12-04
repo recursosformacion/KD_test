@@ -61,7 +61,7 @@ def _local_time(iso_text):
 
 
 def parse_tvevents_payload(payload, team_filter="", include_all_channels=False):
-    """Return upcoming/live matches with Spain-tagged channels only."""
+    """Return upcoming/live matches with Spanish or worldwide broadcaster metadata."""
     if not isinstance(payload, dict) or payload.get("ok") is False:
         raise ValueError("Respuesta no válida de TVEvents")
     events = payload.get("matches")
