@@ -112,3 +112,21 @@ La revisión del código de MatchFinder confirma que **0.10.15 todavía no consu
 Además, la comprobación añadida en 0.10.15 limita la reproducción automática a una lista de dominios de emisoras. Esa condición técnica excluye por diseño muchos de los hosts que aparecen en los catálogos de terceros; no debe interpretarse como una conclusión sobre la legalidad de una dirección ni confundirse con una comprobación de permisos.
 
 **Conclusión de la auditoría:** las fuentes relevantes ya están identificadas y su vigencia está diferenciada. Las listas FIFA y Full Sites son las que requieren el análisis más profundo; Channels y Sports Streams son catálogos antiguos y de otra naturaleza. No se debe afirmar que MatchFinder las utiliza hasta que exista un conector explícito y pruebas que lo demuestren.
+
+
+## Addon relacionado: DaddyLive (revisión adicional)
+
+El repositorio de distribución de The Crew también publica `plugin.video.daddylive` **5.2.10** como addon independiente. Su manifiesto lo describe como televisión y deportes en directo mediante una agenda DaddyLive y canales 24/7. No aparece como dependencia del addon principal `plugin.video.thecrew`; por tanto, no debe confundirse con las listas Bluehat integradas en The Crew.
+
+Se ha contrastado el manifiesto actual con una copia pública del código de DaddyLive 5.1. Esa copia anterior muestra el flujo de trabajo siguiente:
+
+1. consulta una agenda web y obtiene categorías y eventos;
+2. extrae la hora, el nombre del evento y los identificadores de los canales asociados;
+3. al elegir un canal, solicita la ruta de reproducción al servicio web y utiliza una capa de proxy para preparar la señal;
+4. mantiene una lista separada de canales 24/7.
+
+La implementación de referencia usa extracción HTML mediante expresiones regulares y un proxy externo. **No es una API pública de programación ni un feed XML limpio.** El código consultado corresponde a 5.1, no al ZIP actual 5.2.10; no atribuyo todos sus detalles internos a la versión actual sin inspeccionar ese paquete concreto.
+
+Para MatchFinder, la parte conceptualmente útil es la relación explícita evento → hora → canal. La parte no trasladable sin cambiar el criterio acordado es la extracción HTML y la dependencia de un proxy externo. Tampoco basta con copiar una lista de canales 24/7: habría que demostrar qué partido está emitiendo cada canal en ese momento.
+
+No se ha copiado ningún proxy, credencial, URL de reproducción ni código de resolución de DaddyLive.
