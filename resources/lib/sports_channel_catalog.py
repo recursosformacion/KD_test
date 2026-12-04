@@ -113,7 +113,7 @@ def fetch_sports_channels(cache_path=None, timeout=12, force=False):
 
     request = Request(
         SPORTS_PLAYLIST_URL,
-        headers={"User-Agent": "MatchFinder-Kodi/0.10.13", "Accept": "audio/x-mpegurl,text/plain,*/*"},
+        headers={"User-Agent": "MatchFinder-Kodi/0.10.15", "Accept": "audio/x-mpegurl,text/plain,*/*"},
     )
     with urlopen(request, timeout=timeout) as response:
         payload = response.read().decode("utf-8", "replace")
