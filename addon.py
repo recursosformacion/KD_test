@@ -1362,7 +1362,7 @@ def show_scheduled_info(home, away, when, channels, state):
     """Explain that a scheduled fixture is announced but not yet playable."""
     xbmcgui.Dialog().ok(
         "MatchFinder · {}".format(state or "Programado"),
-        "{} - {}\\n{}\\nCanales anunciados: {}\\n\\n"
+        "{} - {}\n{}\nCanales anunciados: {}\n\n"
         "MatchFinder comprobará la emisión cuando comience el encuentro. "
         "Esta entrada todavía no contiene una dirección de vídeo.".format(
             home or "Local", away or "Visitante", when or "Hora por confirmar",
