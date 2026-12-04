@@ -37,5 +37,12 @@ plugin://plugin.video.example/play
         self.assertFalse(channel_names_match("Sport", "Sports Network"))
 
 
+    def test_only_https_broadcaster_domains_are_eligible_for_auto_playback(self):
+        self.assertTrue(is_official_broadcaster_url("https://directes-tv-int.ccma.cat/live.m3u8"))
+        self.assertTrue(is_official_broadcaster_url("https://www.rtve.es/live/teledeporte.m3u8"))
+        self.assertFalse(is_official_broadcaster_url("http://rtve.es/live.m3u8"))
+        self.assertFalse(is_official_broadcaster_url("https://unrelated.example/live.m3u8"))
+        self.assertFalse(is_official_broadcaster_url("https://rtve.es.attacker.example/live.m3u8"))
+
 if __name__ == "__main__":
     unittest.main()
