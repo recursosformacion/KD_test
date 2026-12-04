@@ -20,6 +20,16 @@ DEFAULT_LEAGUES = (
     ("ita.1", "Serie A"),
     ("ger.1", "Bundesliga"),
     ("fra.1", "Ligue 1"),
+    ("esp.2", "LaLiga Hypermotion"),
+    ("esp.w.1", "Liga F"),
+    ("eng.2", "EFL Championship"),
+    ("ned.1", "Eredivisie"),
+    ("por.1", "Primeira Liga"),
+    ("usa.1", "MLS"),
+    ("mex.1", "Liga MX"),
+    ("uefa.europa.conf", "Conference League"),
+    ("uefa.nations", "UEFA Nations League"),
+    ("fifa.world", "Mundial"),
 )
 
 
@@ -210,11 +220,19 @@ def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8):
         for fut in futures:
             all_matches.extend(fut.result())
 
-    needle = (team_filter or "").strip().casefold()
+    needle = (team_filter or "").strip()
     if needle:
+        wanted = _team_match_terms(needle)
         all_matches = [
-            m for m in all_matches
-            if needle in m["name"].casefold() or needle in m["league"].casefold()
+            match for match in all_matches
+            if (
+                (wanted and (
+                    wanted.issubset(_team_match_terms(match.get("home_team") or ""))
+                    or wanted.issubset(_team_match_terms(match.get("away_team") or ""))
+                    or any(wanted.issubset(_team_match_terms(team)) for team in match.get("teams") or [])
+                ))
+                or needle.casefold() in (match.get("league") or "").casefold()
+            )
         ]
 
     # Live matches first, then chronological by kickoff time.
