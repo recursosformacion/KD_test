@@ -21,6 +21,7 @@ from resources.lib.m3u_writer import write_m3u
 from resources.lib.national_tv import fetch_spanish_national_channels, fetch_spanish_radio_channels
 from resources.lib.qr_helper import generate_qr_png
 from resources.lib.research.repository import ResearchRepository
+from resources.lib.research.cases import CASES as RESEARCH_CASES
 from resources.lib.scanner import run_scan
 from resources.lib.storage.channel_repository import ChannelRepository
 from resources.lib.telegram_client import TelegramError, TelegramSource
@@ -734,12 +735,36 @@ def research_menu():
     repo = research_repository()
     services = repo.list_services()
     observations = repo.list_observations(limit=1000)
+    add_item("Casos documentados ({})".format(len(RESEARCH_CASES)), action_url("research_cases"), is_folder=True)
     add_item("Partidos de LaLiga EA Sports", action_url("research_matches"), is_folder=True)
     add_item("Servicios identificados ({})".format(len(services)), action_url("research_services"), is_folder=True)
-    add_item("Registrar un servicio", action_url("research_add_service"), is_folder=False)
+    add_item("Añadir hallazgo manual (opcional)", action_url("research_add_service"), is_folder=False)
     add_item("Observaciones y evidencias ({})".format(len(observations)), action_url("research_observations"), is_folder=True)
     add_item("Exportar expediente de investigación", action_url("research_export"), is_folder=False)
     xbmcplugin.endOfDirectory(HANDLE)
+
+
+
+def research_cases():
+    """Show curated public case files; these are documentary records, not access links."""
+    cases = RESEARCH_CASES
+    labels = [
+        "{} · {} · {}".format(item["name"], item["date"], item["status"])
+        for item in cases
+    ]
+    selected = xbmcgui.Dialog().select("Casos públicos documentados", labels)
+    if selected < 0:
+        return
+    item = cases[selected]
+    body = (
+        "Fecha: {date}\nEstado: {status}\n\n"
+        "HECHOS DOCUMENTADOS\n{summary}\n\n"
+        "QUÉ REVELA SOBRE EL FALLO\n{failure}\n\n"
+        "LÍMITES DE LA EVIDENCIA\n{evidence}\n\n"
+        "FUENTE PÚBLICA\n{reference}"
+    ).format(**item)
+    xbmcgui.Dialog().text(item["name"], body)
+
 
 
 def research_matches():
@@ -1371,6 +1396,8 @@ def run():
         football_menu()
     elif action == "research_menu":
         research_menu()
+    elif action == "research_cases":
+        research_cases()
     elif action == "research_matches":
         research_matches()
     elif action == "research_services":
