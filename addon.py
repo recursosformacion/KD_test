@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Kodi entry point for MatchFinder — worldwide TV, Radio, Football & Other catalogue."""
+import json
 import os
 import sys
 
@@ -737,6 +738,7 @@ def research_menu():
     add_item("Servicios identificados ({})".format(len(services)), action_url("research_services"), is_folder=True)
     add_item("Registrar un servicio", action_url("research_add_service"), is_folder=False)
     add_item("Observaciones y evidencias ({})".format(len(observations)), action_url("research_observations"), is_folder=True)
+    add_item("Exportar expediente de investigación", action_url("research_export"), is_folder=False)
     xbmcplugin.endOfDirectory(HANDLE)
 
 
@@ -906,6 +908,27 @@ def research_record_observation(match=None, service_id=None):
     except Exception as exc:
         log("Investigación LaLiga: {}".format(exc), xbmc.LOGERROR)
         notify("No se pudo registrar la observación: {}".format(exc), icon=xbmcgui.NOTIFICATION_ERROR)
+
+
+def research_export():
+    """Export a portable evidence register without stream/player endpoints."""
+    config = load_config(ADDON)
+    repo = research_repository()
+    payload = {
+        "schema": "matchfinder-laliga-research/1.0",
+        "exported_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+        "services": repo.list_services(),
+        "observations": repo.list_observations(limit=1000),
+        "notice": "Public service references and research records only; no playable stream URLs are stored.",
+    }
+    path = os.path.join(os.path.dirname(config["channel_db_path"]), "research-export.json")
+    try:
+        with open(path, "w", encoding="utf-8") as output:
+            json.dump(payload, output, ensure_ascii=False, indent=2)
+        xbmcgui.Dialog().ok("Investigación LaLiga", "Expediente exportado:\n{}".format(path))
+    except Exception as exc:
+        log("No se pudo exportar la investigación: {}".format(exc), xbmc.LOGERROR)
+        notify("Error exportando el expediente: {}".format(exc), icon=xbmcgui.NOTIFICATION_ERROR)
 
 
 def research_observations():
@@ -1356,6 +1379,8 @@ def run():
         research_add_service()
     elif action == "research_observations":
         research_observations()
+    elif action == "research_export":
+        research_export()
     elif action == "export_catalogs":
         export_catalog_m3us(refresh=params.get("refresh") == "1")
     elif action == "admin":
