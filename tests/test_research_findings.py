@@ -12,7 +12,7 @@ class ResearchFindingsTests(unittest.TestCase):
                 self.assertTrue(body)
                 self.assertTrue(source)
         self.assertIn("Conclusión probatoria", FINDINGS[-1][0])
-        self.assertIn("no acredita", FINDINGS[-1][1])
+        self.assertIn("No acreditan", FINDINGS[-1][1])
 
 
 if __name__ == "__main__":
