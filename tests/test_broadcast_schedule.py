@@ -65,6 +65,7 @@ class BroadcastScheduleTests(unittest.TestCase):
     def test_country_suffix_is_not_confused_with_foreign_channels(self):
         self.assertTrue(broadcasts._is_spanish_channel("LaLiga TV Bar (Esp)"))
         self.assertTrue(broadcasts._is_spanish_channel("DAZN España"))
+        self.assertTrue(broadcasts._is_spanish_channel("Esport3"))
         self.assertFalse(broadcasts._is_spanish_channel("DAZN Portugal"))
         self.assertFalse(broadcasts._is_spanish_channel("Sky Sports Main Event (Gbr)"))
 
