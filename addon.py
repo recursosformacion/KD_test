@@ -904,7 +904,7 @@ def show_match_schedule(team_only=False):
     playable_keys = {event_key(match) for match, _sources in grouped}
     visible_scheduled = [
         row for row in scheduled_broadcasts
-        if row.get("schedule_state") in ("scheduled", "awaiting_stream")
+        if row.get("schedule_state") in ("scheduled", "precheck", "awaiting_stream")
         and event_key(row) not in playable_keys
     ]
 
@@ -914,11 +914,11 @@ def show_match_schedule(team_only=False):
         return
 
     for row in visible_scheduled[:100]:
-        state_label = (
-            "COMPROBANDO EMISIÓN"
-            if row.get("schedule_state") == "awaiting_stream"
-            else "PROGRAMADO"
-        )
+        state_label = {
+            "scheduled": "PROGRAMADO",
+            "precheck": "A 15 MIN · PENDIENTE DE URL",
+            "awaiting_stream": "EN HORA · PENDIENTE DE URL",
+        }.get(row.get("schedule_state"), "PROGRAMADO")
         home = row.get("home_team") or "Local"
         away = row.get("away_team") or "Visitante"
         when = row.get("kickoff_local") or "Hora por confirmar"
@@ -931,7 +931,9 @@ def show_match_schedule(team_only=False):
             "plot": (
                 "Encuentro anunciado; todavía no hay una dirección de vídeo "
                 "comprobada.\nFecha: {}\nCanales anunciados: {}\n"
-                "La disponibilidad se comprobará al comenzar el encuentro."
+                "La búsqueda de una emisión debe empezar 15 minutos antes. "
+                "Todavía no hay una dirección de vídeo localizada; por tanto, "
+                "esta entrada no representa una comprobación de reproducción."
             ).format(when, channel_text),
             "mediatype": "video",
         })
