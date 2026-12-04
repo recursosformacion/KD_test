@@ -116,6 +116,27 @@
         </setting>
       </group>
     </category>
+    <category id="easyproxy" label="30040">
+      <group id="easyproxy_group">
+        <setting id="easyproxy_url" type="string" label="30041" help="30043">
+          <level>0</level>
+          <default/>
+          <constraints><allowempty>true</allowempty></constraints>
+          <control type="edit" format="string">
+            <heading>30041</heading>
+          </control>
+        </setting>
+        <setting id="easyproxy_api_password" type="string" label="30042" help="">
+          <level>0</level>
+          <default/>
+          <constraints><allowempty>true</allowempty></constraints>
+          <control type="edit" format="string">
+            <heading>30042</heading>
+            <hidden>true</hidden>
+          </control>
+        </setting>
+      </group>
+    </category>
     <category id="output" label="30010">
       <group id="output_group">
         <setting id="m3u_path" type="path" label="30011" help="">

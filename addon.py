@@ -15,6 +15,7 @@ import xbmcplugin
 from resources.lib.catalog_sources import CatalogRegistry
 from resources.lib.classifier import CATEGORIES, CATEGORY_LABELS, TOPICS
 from resources.lib.config import load_config
+from resources.lib.easyproxy import EasyProxyError, resolve_video_url
 from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates, matching_unverified_candidates, broadcast_matches_event, broadcast_stream_matches_event
 from resources.lib.threecat_live import fetch_esport3_stream
 from resources.lib.quality_checker import check_stream
@@ -348,14 +349,35 @@ def play_channel(identifier):
 
 
 
-def play_stream_candidate(url, title="Partido", source_channel=""):
-    """Recheck the direct media URL immediately before starting Kodi playback."""
+def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy=False):
+    """Resolve an unverified third-party candidate through the configured EasyProxy, then validate playback."""
     if not url or not url.lower().startswith(("http://", "https://")):
         notify("La fuente no tiene una dirección de vídeo válida.", icon=xbmcgui.NOTIFICATION_WARNING)
         xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
         return
 
-    result = check_stream(url, timeout=load_config(ADDON).get("timeout", 10))
+    config = load_config(ADDON)
+    playback_input = url
+    if use_easyproxy:
+        proxy_base = config.get("easyproxy_url", "").strip()
+        if not proxy_base:
+            notify("Configura la dirección de EasyProxy en Ajustes de MatchFinder.", icon=xbmcgui.NOTIFICATION_WARNING)
+            xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+            return
+        try:
+            playback_input = resolve_video_url(
+                proxy_base,
+                url,
+                timeout=config.get("timeout", 10),
+                api_password=config.get("easyproxy_api_password", ""),
+            )
+        except EasyProxyError as exc:
+            log("EasyProxy no pudo resolver la fuente candidata: {}".format(exc), xbmc.LOGWARNING)
+            notify("EasyProxy no ha podido resolver esta fuente.", icon=xbmcgui.NOTIFICATION_WARNING)
+            xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+            return
+
+    result = check_stream(playback_input, timeout=config.get("timeout", 10))
     if not result.get("ok") or result.get("availability") not in ("hls", "direct_stream"):
         try:
             repo = repository()
@@ -376,7 +398,7 @@ def play_stream_candidate(url, title="Partido", source_channel=""):
         xbmc.executebuiltin("Container.Refresh")
         return
 
-    playable_url = result.get("url") or url
+    playable_url = result.get("url") or playback_input
     if source_channel != "3Cat Esport3":
         try:
             repository().upsert_stream_candidate(
@@ -1003,6 +1025,7 @@ def show_match_schedule(team_only=False):
                     "play_candidate", url=source.get("url", ""),
                     title=match.get("name") or source_label,
                     source=source.get("source_channel", ""),
+                    unverified="1",
                 ),
                 item, isFolder=False,
             )
@@ -1459,7 +1482,7 @@ def run():
     elif action == "play":
         play_channel(params.get("identifier", ""))
     elif action == "play_candidate":
-        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""))
+        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""), use_easyproxy=params.get("unverified") == "1")
     elif action == "show_candidate_url":
         show_candidate_url(params.get("url", ""), params.get("title", "Fuente de vídeo"))
     elif action == "scheduled_info":

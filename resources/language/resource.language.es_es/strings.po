@@ -95,3 +95,19 @@ msgstr "Fútbol"
 msgctxt "#30031"
 msgid "Club to follow"
 msgstr "Club cuyos partidos seguir"
+
+msgctxt "#30040"
+msgid "EasyProxy"
+msgstr "EasyProxy"
+
+msgctxt "#30041"
+msgid "EasyProxy server URL"
+msgstr "Dirección del servidor EasyProxy"
+
+msgctxt "#30042"
+msgid "EasyProxy API password"
+msgstr "Contraseña API de EasyProxy"
+
+msgctxt "#30043"
+msgid "For example: http://192.168.1.100:7860"
+msgstr "Por ejemplo: http://192.168.1.100:7860"

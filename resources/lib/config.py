@@ -80,6 +80,8 @@ def load_config(addon):
         "lookback_hours": _parse_int(addon.getSetting("lookback_hours"), 24, minimum=1, maximum=48),
         "timeout": _parse_int(addon.getSetting("timeout"), 10, minimum=3, maximum=30),
         "football_club": (addon.getSetting("football_club") or "FC Barcelona").strip() or "FC Barcelona",
+        "easyproxy_url": (addon.getSetting("easyproxy_url") or "").strip().rstrip("/"),
+        "easyproxy_api_password": addon.getSetting("easyproxy_api_password").strip(),
         "m3u_path": tv_m3u_path,  # legacy key: now points to the TV playlist
         "m3u_directory": output_directory,
         "tv_m3u_path": tv_m3u_path,
