@@ -60,7 +60,7 @@ def _local_time(iso_text):
     return value.astimezone()
 
 
-def parse_tvevents_payload(payload, team_filter=""):
+def parse_tvevents_payload(payload, team_filter="", include_all_channels=False):
     """Return upcoming/live matches with Spain-tagged channels only."""
     if not isinstance(payload, dict) or payload.get("ok") is False:
         raise ValueError("Respuesta no válida de TVEvents")
@@ -91,7 +91,7 @@ def parse_tvevents_payload(payload, team_filter=""):
         for channel in event.get("tv_channels") or []:
             label = str(channel or "").strip()
             key = label.casefold()
-            if label and key not in seen and _is_spanish_channel(label):
+            if label and key not in seen and (include_all_channels or _is_spanish_channel(label)):
                 seen.add(key)
                 channels.append(label)
         if not channels:
@@ -140,11 +140,11 @@ def _write_cache(cache_path, payload):
     os.replace(temporary, cache_path)
 
 
-def fetch_spanish_broadcasts(cache_path=None, timeout=10, team_filter=""):
+def fetch_spanish_broadcasts(cache_path=None, timeout=10, team_filter="", include_all_channels=False):
     """Fetch the current feed; cache for 60s and use at most 15-minute-old fallback."""
     cached_payload, cache_age = _read_cache(cache_path)
     if cached_payload is not None and cache_age is not None and cache_age <= CACHE_TTL_SECONDS:
-        return parse_tvevents_payload(cached_payload, team_filter=team_filter)
+        return parse_tvevents_payload(cached_payload, team_filter=team_filter, include_all_channels=include_all_channels)
 
     request = Request(
         API_URL,
@@ -157,12 +157,12 @@ def fetch_spanish_broadcasts(cache_path=None, timeout=10, team_filter=""):
         with urlopen(request, timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8", "replace"))
         # Validate before replacing a previously good cache.
-        parsed = parse_tvevents_payload(payload, team_filter=team_filter)
+        parsed = parse_tvevents_payload(payload, team_filter=team_filter, include_all_channels=include_all_channels)
         _write_cache(cache_path, payload)
         return parsed
     except Exception:
         if cached_payload is not None and cache_age is not None and cache_age <= STALE_CACHE_TTL_SECONDS:
-            parsed = parse_tvevents_payload(cached_payload, team_filter=team_filter)
+            parsed = parse_tvevents_payload(cached_payload, team_filter=team_filter, include_all_channels=include_all_channels)
             for item in parsed:
                 item["stale"] = True
             return parsed
