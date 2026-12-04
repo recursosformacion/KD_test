@@ -73,6 +73,16 @@ class BroadcastScheduleTests(unittest.TestCase):
         result = broadcasts.parse_tvevents_payload(sample, team_filter="Barça")
         self.assertEqual(len(result), 1)
 
+    def test_barcelona_filter_excludes_espanyol_barcelona(self):
+        sample = dict(SAMPLE)
+        sample["matches"] = [
+            dict(SAMPLE["matches"][0], home_team="FC Barcelona", away_team="Celta Vigo"),
+            dict(SAMPLE["matches"][0], id=999, home_team="Espanyol Barcelona", away_team="Getafe"),
+        ]
+        result = broadcasts.parse_tvevents_payload(sample, team_filter="Barcelona")
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["home_team"], "FC Barcelona")
+
     def test_country_suffix_is_not_confused_with_foreign_channels(self):
         self.assertTrue(broadcasts._is_spanish_channel("LaLiga TV Bar (Esp)"))
         self.assertTrue(broadcasts._is_spanish_channel("DAZN España"))
