@@ -9,8 +9,10 @@ def fetch_json(url):
     request = Request(
         url,
         headers={
-            "User-Agent": "MatchFinder-Research/0.10.10",
-            "Accept": "application/json",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36",
+            "Accept": "application/json, text/plain, */*",
+            "Referer": "https://www.rtve.es/play/teledeporte/",
+            "Origin": "https://www.rtve.es",
         },
     )
     with urlopen(request, timeout=20) as response:
@@ -46,8 +48,25 @@ def summarize_feed(label, payload):
 
 
 def main():
-    catalog_url = BASE + "/api/cadenas.json?size=500&offset=0"
-    catalog = fetch_json(catalog_url)
+    catalog_urls = [
+        "https://api.rtve.es/api/cadenas.json?size=500&offset=0",
+        "http://api.rtve.es/api/cadenas.json?size=500&offset=0",
+        "https://api2.rtve.es/api/cadenas.json?size=500&offset=0",
+        "https://www.rtve.es/api/cadenas.json?size=500&offset=0",
+    ]
+    catalog = None
+    catalog_error = ""
+    for catalog_url in catalog_urls:
+        try:
+            catalog = fetch_json(catalog_url)
+            print(json.dumps({"catalog_endpoint": catalog_url, "status": "ok"}))
+            break
+        except Exception as exc:
+            catalog_error = str(exc)[:240]
+            print(json.dumps({"catalog_endpoint": catalog_url, "error": catalog_error}))
+    if catalog is None:
+        print(json.dumps({"probe": "RTVE catalogue", "result": "unavailable"}))
+        return
     channels = page_items(catalog)
     matches = [
         item for item in channels
