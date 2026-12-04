@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import unittest
 
-from resources.lib.match_schedule import parse_espn_scoreboard, source_matches_event
+from resources.lib.match_schedule import parse_espn_scoreboard, source_matches_event, matching_stream_candidates
 
 
 class MatchScheduleTests(unittest.TestCase):
@@ -24,6 +24,31 @@ class MatchScheduleTests(unittest.TestCase):
     def test_rejects_source_that_names_only_one_opponent(self):
         candidate = {"title": "Barcelona live", "source_channel": "Football"}
         self.assertFalse(source_matches_event(candidate, self.match))
+
+
+    def test_returns_all_active_verified_sources_for_a_match(self):
+        candidates = [
+            {"title": "Barcelona vs PSG HLS", "source_channel": "Sports",
+             "url": "https://cdn.example/one.m3u8", "status": "active",
+             "availability": "hls"},
+            {"title": "Barcelona PSG direct", "source_channel": "Sports 2",
+             "url": "https://cdn.example/two.mp4", "status": "active",
+             "availability": "direct_stream"},
+            {"title": "Barcelona only", "source_channel": "Sports",
+             "url": "https://cdn.example/wrong.m3u8", "status": "active",
+             "availability": "hls"},
+            {"title": "Barcelona PSG pending", "source_channel": "Sports",
+             "url": "https://cdn.example/pending.m3u8", "status": "pending",
+             "availability": "hls"},
+            {"title": "Barcelona PSG page", "source_channel": "Sports",
+             "url": "https://cdn.example/watch", "status": "active",
+             "availability": "web_platform"},
+        ]
+        result = matching_stream_candidates(self.match, candidates)
+        self.assertEqual(
+            [item["url"] for item in result],
+            ["https://cdn.example/one.m3u8", "https://cdn.example/two.mp4"],
+        )
 
     def test_parser_keeps_event_identity_and_home_away_teams(self):
         payload = {
