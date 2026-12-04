@@ -24,6 +24,16 @@ Que una página cargue o que un HLS responda no demuestra que esté emitiendo el
 
 **Estado:** candidato prioritario; no integrado todavía. Falta confirmar desde un cliente normal el identificador de Teledeporte/TDP Play y el esquema de respuesta del feed de próximos directos. No se debe adivinar el identificador ni extraerlo mediante scraping.
 
+## FormulaTV Data
+
+**Hallazgo confirmado:** FormulaTV ofrece un conjunto de datos específico de fútbol en televisión: anuncia LaLiga y otras 20 competiciones, con el canal que emite cada partido, hora y marcador para España, México y Colombia.
+
+**Acceso:** API REST JSON con clave. La página ofrece una clave de prueba previa solicitud; los planes profesionales se presupuestan según los datos y el uso, sin precio público cerrado.
+
+**Límite:** aporta programación/canal, no una dirección multimedia para Kodi. Podría sustituir o complementar la referencia de canales de TVEvents, pero no resuelve la reproducción.
+
+**Estado:** fuente estructurada prioritaria para evaluar si se obtiene una clave de prueba; no integrada porque requiere acceso y no proporciona por sí sola el medio reproducible.
+
 ## 3Cat / Esport3
 
 **Hallazgo confirmado:** la página deportiva de 3Cat publica próximas transmisiones de vídeo y audio separadas, con categorías de fútbol y otras competiciones.
@@ -63,6 +73,7 @@ Que una página cargue o que un HLS responda no demuestra que esté emitiendo el
 
 - RTVE, lanzamiento de Teledeporte Play (29-05-2026): https://www.rtve.es/play/noticias/20260529/nace-teledeporte-play-deportes-rtve-play-como-nunca-antes-habias-visto/17091518.shtml
 - RTVE, portal TDP Play y programación: https://www.rtve.es/play/teledeporte/
+- FormulaTV Data, dataset de fútbol en televisión y condiciones de acceso: https://www.formulatv.com/api/
 - RTVE, documentación no oficial del API: https://github.com/UlisesGascon/RTVE-API
 - RTVE, explicación técnica de APIs de programación y directos en pliego: https://licitaciones.rtve.es/licitacion/documento?idDoc=R0404065&numExpediente=S-05850-2023
 - Streamlink, adaptador del reproductor RTVE: https://github.com/streamlink/streamlink/blob/master/src/streamlink/plugins/rtve.py
