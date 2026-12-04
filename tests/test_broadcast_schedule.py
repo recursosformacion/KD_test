@@ -57,6 +57,16 @@ class BroadcastScheduleTests(unittest.TestCase):
         self.assertEqual(result[0]["channels"], ["LaLiga TV Bar (Esp)", "M+ LaLiga (Esp)"])
         self.assertEqual(result[0]["home_team"], "Deportivo Alavés")
 
+    def test_worldwide_mode_keeps_foreign_broadcasters(self):
+        sample = dict(SAMPLE)
+        event = dict(SAMPLE["matches"][0])
+        event["tv_channels"] = ["Sky Sports Main Event (Gbr)", "M+ LaLiga (Esp)"]
+        sample["matches"] = [event]
+        local_only = broadcasts.parse_tvevents_payload(sample)
+        worldwide = broadcasts.parse_tvevents_payload(sample, include_all_channels=True)
+        self.assertNotIn("Sky Sports Main Event (Gbr)", local_only[0]["channels"])
+        self.assertIn("Sky Sports Main Event (Gbr)", worldwide[0]["channels"])
+
     def test_team_filter_matches_barcelona_alias(self):
         sample = dict(SAMPLE)
         sample["matches"] = [dict(SAMPLE["matches"][0], home_team="FC Barcelona")]
