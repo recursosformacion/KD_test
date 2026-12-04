@@ -45,9 +45,14 @@ def _team_tokens(value):
 
 
 def _team_filter_matches(team_name, team_filter):
+    """Match the selected club, not any opponent sharing one word."""
     wanted = _team_tokens(team_filter)
     actual = _team_tokens(team_name)
-    return bool(wanted and (wanted.issubset(actual) or ("barca" in wanted and "barcelona" in actual)))
+    if wanted == {"barca"}:
+        wanted = {"barcelona"}
+    if actual == {"barca"}:
+        actual = {"barcelona"}
+    return bool(wanted and actual and wanted == actual)
 
 
 def _local_time(iso_text):
