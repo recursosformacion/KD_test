@@ -130,3 +130,38 @@ La implementación de referencia usa extracción HTML mediante expresiones regul
 Para MatchFinder, la parte conceptualmente útil es la relación explícita evento → hora → canal. La parte no trasladable sin cambiar el criterio acordado es la extracción HTML y la dependencia de un proxy externo. Tampoco basta con copiar una lista de canales 24/7: habría que demostrar qué partido está emitiendo cada canal en ese momento.
 
 No se ha copiado ningún proxy, credencial, URL de reproducción ni código de resolución de DaddyLive.
+
+
+## Fuentes estructuradas evaluadas para MatchFinder (4 de diciembre de 2026)
+
+La búsqueda se ha acotado a feeds JSON o APIs documentadas, sin incorporar extracción HTML ni scrapers:
+
+| Fuente | Datos que ofrece | Qué no ofrece | Decisión |
+|---|---|---|---|
+| TVEvents API | Partido, equipos, hora UTC, estado y canales anunciados | No entrega la URL de vídeo del canal | Mantener como fuente de asociación evento → canal |
+| OpenFootball / football.json | Calendarios y resultados JSON; incluye Primera y Segunda españolas y se actualiza diariamente | No contiene canales ni direcciones de retransmisión | Fuente complementaria posible para completar calendarios; no resuelve emisiones |
+| Live2Sport API v1 | Agenda, estado y resultados JSON; ventana pública de fechas limitada | El esquema publicado no contiene canales de TV ni URLs de vídeo | No integrar como fuente de emisiones; además, su licencia de uso gratuito se limita a usos personales/de investigación no comerciales |
+| Matchora API | Agenda, canales agregados y reproductor embebido mediante iframe | No publica las URLs directas de vídeo; la reproducción queda dentro de su reproductor | No integrar: no cumple el requisito de abrir una dirección multimedia directa desde Kodi |
+
+OpenFootball publica datos en dominio público y cubre las ligas españolas, pero es únicamente un calendario. Live2Sport documenta un API JSON y sus condiciones de uso; tampoco enlaza cada partido con una emisión. Matchora ofrece un reproductor integrado en su web, no una dirección multimedia directa que MatchFinder pueda validar y reproducir como tal.
+
+### Cambio aplicado en MatchFinder 0.10.16
+
+Se ha corregido una distinción importante del código anterior:
+
+- La lista fija de dominios de emisoras ya no se usa como filtro de reproducción. El dominio de una URL no demuestra por sí solo ni autorización ni falta de autorización.
+- Se aceptan candidatos HTTP(S) para su comprobación técnica. quality_checker.py mantiene la protección de red: resolución DNS, rechazo de direcciones privadas/locales y validación de redirecciones.
+- Un canal lineal encontrado en el M3U deportivo solo se asocia a un partido cuando TVEvents lo marca como live y ESPN marca el encuentro como in, además de coincidir ambos equipos y la hora. Antes del inicio se conserva como programación, no se presenta falsamente como una emisión del partido.
+- La agenda futura sigue separada de la disponibilidad del medio. Una URL ausente no convierte un anuncio futuro en una emisión reproducible ni justifica borrarlo antes de su hora.
+
+El M3U de iptv-org sigue siendo un índice de canales deportivos, no una lista de partidos ni una garantía de derechos. MatchFinder comprueba que la dirección entrega HLS o un medio directo y que el canal coincide con el anunciado para el encuentro. La comprobación técnica no certifica los derechos de distribución.
+
+### Pruebas y compilación
+
+En main, la ejecución de GitHub Actions asociada al commit aff1b6e8a51031796c78cdab1893c650e19ce6ac terminó correctamente:
+
+- MatchFinder checks: correcto.
+- Build Kodi ZIP: correcto.
+- Artefacto generado: matchfinder-kodi-zip, SHA-256 c66858f50046b895e11bcd30dff11da526341eea83a6cbabc4fc113a08712133.
+
+La versión 0.10.16 no integra todavía los XML FIFA/Full Sites de The Crew ni DaddyLive: hacerlo exigiría procesar sus macros o extraer páginas, en contra del criterio de no usar scrapers. Tampoco se ha presentado una agenda como si fuera una dirección de vídeo.
