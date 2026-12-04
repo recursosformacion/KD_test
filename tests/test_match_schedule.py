@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import unittest
 
-from resources.lib.match_schedule import parse_espn_scoreboard, source_matches_event, matching_stream_candidates, broadcast_matches_event
+from resources.lib.match_schedule import parse_espn_scoreboard, source_matches_event, matching_stream_candidates, broadcast_matches_event, broadcast_stream_matches_event
 
 
 class MatchScheduleTests(unittest.TestCase):
@@ -56,6 +56,20 @@ class MatchScheduleTests(unittest.TestCase):
         self.assertTrue(broadcast_matches_event(broadcast, self.match))
         wrong = {"home_team": "FC Barcelona", "away_team": "Chelsea"}
         self.assertFalse(broadcast_matches_event(wrong, self.match))
+
+    def test_linear_channel_requires_both_schedules_live_and_matching_kickoff(self):
+        broadcast = {
+            "home_team": "FC Barcelona",
+            "away_team": "Paris Saint-Germain",
+            "state": "live",
+            "kickoff_utc": "2026-12-04T20:00:00Z",
+        }
+        match = dict(self.match, state="in", kickoff_utc="2026-12-04T20:05:00Z")
+        self.assertTrue(broadcast_stream_matches_event(broadcast, match))
+        self.assertFalse(broadcast_stream_matches_event(dict(broadcast, state="prematch"), match))
+        self.assertFalse(broadcast_stream_matches_event(broadcast, dict(match, state="pre")))
+        self.assertFalse(broadcast_stream_matches_event(broadcast, dict(match, kickoff_utc="2026-12-05T20:05:00Z")))
+        self.assertFalse(broadcast_stream_matches_event(dict(broadcast, kickoff_utc=""), match))
 
     def test_parser_keeps_event_identity_and_home_away_teams(self):
         payload = {
