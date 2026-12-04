@@ -15,13 +15,6 @@ WEB_PLATFORM_HOSTS = (
     "tiktok.com", "kick.com",
 )
 
-NON_MEDIA_SPAM_HOSTS = (
-    "roobet.com", "rainbet.com", "brahma777.co", "1xbet.com", "bet365.com",
-    "stake.com", "bc.game", "bit.ly", "tinyurl.com", "t.co", "cutt.ly",
-    "rb.gy", "lkvn.cc", "vmuquw.com",
-)
-
-
 class UnsafeTarget(Exception):
     pass
 
@@ -29,11 +22,6 @@ class UnsafeTarget(Exception):
 def is_web_platform_url(url):
     host = (urlsplit(url).hostname or "").lower()
     return any(host == domain or host.endswith("." + domain) for domain in WEB_PLATFORM_HOSTS)
-
-
-def is_non_media_spam_url(url):
-    host = (urlsplit(url).hostname or "").lower()
-    return any(host == domain or host.endswith("." + domain) for domain in NON_MEDIA_SPAM_HOSTS)
 
 
 def _validate_url(url):
@@ -169,10 +157,6 @@ def check_stream(url, timeout=10):
         "is_hls": False,
         "score": 0,
     }
-    if is_non_media_spam_url(url):
-        result["availability"] = "invalid_html"
-        result["error"] = "Dominio de apuestas, spam o acortador descartado."
-        return result
     try:
         response = _request(url, timeout, "HEAD")
         status = getattr(response, "status", 200)
