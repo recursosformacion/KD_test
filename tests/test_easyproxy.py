@@ -23,6 +23,10 @@ class EasyProxyUrlTests(unittest.TestCase):
         with self.assertRaises(EasyProxyError):
             build_extractor_url("http://127.0.0.1:7860", "file:///etc/passwd")
 
+    def test_rejects_private_source_target(self):
+        with self.assertRaises(EasyProxyError):
+            build_extractor_url("http://127.0.0.1:7860", "http://127.0.0.1/private.m3u8")
+
     def test_rejects_credentials_in_proxy_url(self):
         with self.assertRaises(EasyProxyError):
             build_extractor_url("http://user:pass@127.0.0.1:7860", "https://example.org/watch")

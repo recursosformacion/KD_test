@@ -28,6 +28,11 @@ def build_extractor_url(base_url, source_url, api_password=""):
     """Build the documented EasyProxy extractor URL without touching source headers."""
     base = _validate_http_url(base_url, "El servidor EasyProxy")
     _validate_http_url(source_url, "La fuente candidata")
+    try:
+        from resources.lib.quality_checker import _validate_url, UnsafeTarget
+        _validate_url(source_url)
+    except UnsafeTarget as exc:
+        raise EasyProxyError("Fuente candidata rechazada por seguridad: {}".format(exc))
     root = "{}://{}".format(base.scheme, base.netloc)
     query = {"url": source_url, "redirect_stream": "true"}
     if api_password:
@@ -95,7 +100,7 @@ def check_resolved_stream(base_url, target_url, timeout=10):
         "User-Agent": "MatchFinder-Kodi/1.0",
     })
     try:
-        response = build_opener().open(request, timeout=max(3, int(timeout or 10)))
+        response = build_opener(_NoRedirect()).open(request, timeout=max(3, int(timeout or 10)))
     except (HTTPError, URLError, OSError) as exc:
         raise EasyProxyError("EasyProxy no entrega el manifiesto: {}".format(exc))
     try:
