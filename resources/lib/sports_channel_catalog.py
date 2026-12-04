@@ -21,6 +21,17 @@ def _normalise_name(value):
     text = re.sub(r"\b(?:\d{3,4}p|uhd|fhd|hd|sd|4k)\b", " ", text)
     text = re.sub(r"[^a-z0-9]+", " ", text)
     words = [word for word in text.split() if word != "3cat"]
+    country_suffixes = {
+        "spain", "esp", "portugal", "germany", "deutschland", "france",
+        "italy", "italia", "uk", "ireland", "romania", "serbia",
+        "croatia", "bulgaria", "hungary", "poland", "turkiye", "turkey",
+        "argentina", "brazil", "brasil", "mexico", "colombia", "chile",
+        "peru", "usa", "united", "kingdom",
+    }
+    while words and words[-1] in country_suffixes:
+        words.pop()
+    if len(words) >= 2 and words[-2:] == ["united", "kingdom"]:
+        words = words[:-2]
     return " ".join(words)
 
 
@@ -42,7 +53,8 @@ def parse_sports_playlist(text):
         line = raw.strip()
         if line.startswith("#EXTINF:"):
             pending_name = line.rsplit(",", 1)[-1].strip()
-            needs_headers = False
+            lowered = line.casefold()
+            needs_headers = "http-user-agent=" in lowered or "http-referrer=" in lowered
         elif line.startswith("#EXTVLCOPT:") or line.startswith("#KODIPROP:"):
             needs_headers = True
         elif line and not line.startswith("#") and pending_name:
