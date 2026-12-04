@@ -15,7 +15,7 @@ import xbmcplugin
 from resources.lib.catalog_sources import CatalogRegistry
 from resources.lib.classifier import CATEGORIES, CATEGORY_LABELS, TOPICS
 from resources.lib.config import load_config
-from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates, broadcast_matches_event
+from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates, broadcast_stream_matches_event
 from resources.lib.threecat_live import fetch_esport3_stream
 from resources.lib.quality_checker import check_stream
 from resources.lib.broadcast_schedule import fetch_spanish_broadcasts
@@ -725,7 +725,7 @@ def show_match_schedule(team_only=False):
             if not any("esport3" in str(name).casefold() for name in channel_names):
                 continue
             match = next(
-                (event for event in matches if broadcast_matches_event(broadcast, event)),
+                (event for event in matches if broadcast_stream_matches_event(broadcast, event)),
                 None,
             )
             if match and match not in esport3_matches:
