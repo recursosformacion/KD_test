@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.16: separa validación técnica de URL y autorización; las señales de canales lineales solo se asocian al partido cuando está en directo.</news>
+    <news>0.10.18: filtro exacto del club y reproducción directa; solo se muestran partidos con vídeo comprobado.</news>
   </extension>
 </addon>
