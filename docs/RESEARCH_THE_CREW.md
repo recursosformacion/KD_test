@@ -165,3 +165,11 @@ En main, la ejecución de GitHub Actions asociada al commit aff1b6e8a51031796c78
 - Artefacto generado: matchfinder-kodi-zip, SHA-256 c66858f50046b895e11bcd30dff11da526341eea83a6cbabc4fc113a08712133.
 
 La versión 0.10.16 no integra todavía los XML FIFA/Full Sites de The Crew ni DaddyLive: hacerlo exigiría procesar sus macros o extraer páginas, en contra del criterio de no usar scrapers. Tampoco se ha presentado una agenda como si fuera una dirección de vídeo.
+
+
+## Correcciones de navegación y filtro Barcelona (0.10.18)
+
+- El filtro de club compara la identidad normalizada del equipo completo; ya no acepta cualquier equipo que contenga la palabra Barcelona. Se conserva el alias Barça y se distingue FC Barcelona de Espanyol Barcelona y Barcelona B.
+- La sección Partidos ya no muestra anuncios de la guía de TVEvents como si fueran elementos seleccionables. Los anuncios futuros se conservan internamente para su re comprobación al inicio, pero solo se listan partidos con una URL de vídeo validada.
+- Se ha eliminado la ficha «Emisiones de fútbol en España» y su acción de navegación. Los elementos de partidos reproducibles apuntan directamente a la acción de reproducción.
+- El listado de partidos no se almacena en la caché de directorios de Kodi para evitar que sobrevivan elementos de la versión anterior.
