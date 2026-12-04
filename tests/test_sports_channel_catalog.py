@@ -1,0 +1,38 @@
+# -*- coding: utf-8 -*-
+import unittest
+
+from resources.lib.sports_channel_catalog import (
+    channel_names_match,
+    parse_sports_playlist,
+)
+
+
+class SportsChannelCatalogTests(unittest.TestCase):
+    def test_parse_direct_hls_entries(self):
+        playlist = """#EXTM3U
+#EXTINF:-1 tvg-id="x",M+ LaLiga (1080p)
+https://cdn.example/laliga.m3u8
+#EXTINF:-1,Canal con cabeceras
+#EXTVLCOPT:http-user-agent=Kodi
+https://cdn.example/headers.m3u8
+#EXTINF:-1,Entrada plugin
+plugin://plugin.video.example/play
+"""
+        rows = parse_sports_playlist(playlist)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["name"], "M+ LaLiga (1080p)")
+        self.assertEqual(rows[0]["url"], "https://cdn.example/laliga.m3u8")
+
+    def test_channel_matching_ignores_quality_and_country_suffix(self):
+        self.assertTrue(channel_names_match("M+ LaLiga (Esp)", "M+ LaLiga (1080p)"))
+        self.assertTrue(channel_names_match("3Cat Esport3", "Esport3 720p"))
+        self.assertFalse(channel_names_match("Sky Sports", "Sky Sports News"))
+        self.assertFalse(channel_names_match("Sport", "Sport TV"))
+
+    def test_empty_or_generic_names_do_not_match(self):
+        self.assertFalse(channel_names_match("", "Esport3"))
+        self.assertFalse(channel_names_match("Sport", "Sports Network"))
+
+
+if __name__ == "__main__":
+    unittest.main()
