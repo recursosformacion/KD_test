@@ -8,7 +8,7 @@ from resources.lib.national_tv import (
     parse_spanish_national_channels,
     parse_spanish_radio_channels,
 )
-from resources.lib.quality_checker import _hls_quality, compute_quality_score
+from resources.lib.quality_checker import _hls_quality, compute_quality_score, check_stream
 from resources.lib.scanner import _register_new_candidates, rank_entries
 from resources.lib.storage.channel_repository import BUILTIN_KEYWORD_SETS, ChannelRepository
 
@@ -49,6 +49,23 @@ class DiscoveryAndRankingTests(unittest.TestCase):
         self.assertEqual(kbps, 5200)
         self.assertIn("1080p", label)
         self.assertIn("5200 kbps", label)
+
+
+    def test_shortener_or_unfamiliar_domain_is_not_rejected_by_name(self):
+        class FakeResponse:
+            status = 200
+            headers = {"Content-Type": "video/mp2t"}
+            def geturl(self):
+                return "https://cdn.example/live.ts"
+            def close(self):
+                pass
+
+        from unittest import mock
+        with mock.patch("resources.lib.quality_checker._request", return_value=FakeResponse()) as request:
+            result = check_stream("https://bit.ly/example", timeout=1)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["availability"], "direct_stream")
+        request.assert_called_once()
 
     def test_quality_score_and_ranking_order_best_first(self):
         hd_fast = compute_quality_score(
