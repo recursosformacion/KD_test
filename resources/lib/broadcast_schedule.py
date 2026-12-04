@@ -27,6 +27,10 @@ def _is_spanish_channel(channel_name):
     normal = _normalise(name)
     if normal.endswith("(esp)") or normal.endswith("(spain)"):
         return True
+    # Esport3 is a uniquely named public Catalan broadcaster; its identity
+    # already establishes Spain even when the schedule omits a country suffix.
+    if normal in ("esport3", "3cat esport3", "esport3 3cat"):
+        return True
     return "espana" in normal or "spain" in normal
 
 
