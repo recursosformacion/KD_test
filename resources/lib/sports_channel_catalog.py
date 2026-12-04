@@ -14,37 +14,25 @@ from urllib.request import Request, urlopen
 SPORTS_PLAYLIST_URL = "https://iptv-org.github.io/iptv/categories/sports.m3u"
 CACHE_TTL_SECONDS = 900
 
-# Direct feeds are eligible for automatic playback only when hosted by a
-# broadcaster's own domain. Community playlist entries on unrelated hosts
-# remain useful as catalogue metadata, but are not trusted as playable sources.
-OFFICIAL_BROADCASTER_DOMAINS = (
-    "rtve.es",
-    "ccma.cat",
-    "3cat.cat",
-    "eitb.eus",
-    "cartv.es",
-    "crtvg.gal",
-    "tvg.gal",
-    "rtpa.es",
-    "ib3.org",
-    "cmmplay.es",
-    "canalextremadura.es",
-)
-
-
-def is_official_broadcaster_url(url):
-    """Return true only for HTTPS URLs on a recognised broadcaster domain."""
+# URL validation is deliberately separate from any assessment of distribution rights.
+# The caller performs DNS/private-network and redirect checks in quality_checker.
+def is_http_media_candidate_url(url):
+    """Accept a syntactically valid public HTTP(S) candidate; do not infer rights from its host."""
     try:
         parsed = urlsplit(str(url or "").strip())
-        host = (parsed.hostname or "").lower().rstrip(".")
+        return bool(
+            parsed.scheme in ("http", "https")
+            and parsed.hostname
+            and not parsed.username
+            and not parsed.password
+        )
     except ValueError:
         return False
-    return bool(
-        parsed.scheme == "https"
-        and host
-        and any(host == domain or host.endswith("." + domain)
-                for domain in OFFICIAL_BROADCASTER_DOMAINS)
-    )
+
+
+# Backward-compatible name for older callers. This is not a rights/officiality test.
+def is_official_broadcaster_url(url):
+    return is_http_media_candidate_url(url)
 
 
 def _normalise_name(value):
