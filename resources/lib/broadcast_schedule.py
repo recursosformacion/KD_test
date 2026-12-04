@@ -167,3 +167,73 @@ def fetch_spanish_broadcasts(cache_path=None, timeout=10, team_filter=""):
                 item["stale"] = True
             return parsed
         raise
+
+
+
+def _parse_utc(value):
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    parsed = datetime.fromisoformat(raw)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def retain_future_broadcasts(current, cache_path=None, now=None):
+    """Persist announced broadcasts until their kickoff has passed.
+
+    Media availability is deliberately irrelevant before kickoff: an announced
+    future event remains scheduled even when no playable URL exists yet.
+    """
+    now_utc = now or datetime.now(timezone.utc)
+    if now_utc.tzinfo is None:
+        now_utc = now_utc.replace(tzinfo=timezone.utc)
+    now_utc = now_utc.astimezone(timezone.utc)
+
+    retained = {}
+    if cache_path and os.path.isfile(cache_path):
+        try:
+            with open(cache_path, "r", encoding="utf-8") as handle:
+                saved = json.load(handle)
+            for row in saved if isinstance(saved, list) else []:
+                if isinstance(row, dict):
+                    key = str(row.get("id") or "{}|{}|{}".format(
+                        row.get("home_team", ""), row.get("away_team", ""),
+                        row.get("kickoff_utc", ""),
+                    ))
+                    retained[key] = row
+        except (OSError, ValueError, TypeError):
+            retained = {}
+
+    for row in current or []:
+        if not isinstance(row, dict):
+            continue
+        key = str(row.get("id") or "{}|{}|{}".format(
+            row.get("home_team", ""), row.get("away_team", ""),
+            row.get("kickoff_utc", ""),
+        ))
+        retained[key] = dict(row)
+
+    future = []
+    for row in retained.values():
+        try:
+            kickoff = _parse_utc(row.get("kickoff_utc"))
+        except (TypeError, ValueError):
+            kickoff = None
+        # Keep the event at its exact start instant; expire only afterwards.
+        if kickoff is not None and now_utc <= kickoff:
+            future.append(row)
+
+    future.sort(key=lambda row: _parse_utc(row.get("kickoff_utc")) or now_utc)
+    if cache_path:
+        directory = os.path.dirname(cache_path)
+        if directory and not os.path.isdir(directory):
+            os.makedirs(directory)
+        temporary = cache_path + ".tmp"
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(future, handle, ensure_ascii=False)
+        os.replace(temporary, cache_path)
+    return future
