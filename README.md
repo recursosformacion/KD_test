@@ -20,14 +20,14 @@ Las dos listas se guardan en la carpeta configurada en Ajustes → Salida. Si el
 - Agenda de fútbol: ESPN para los encuentros y TVEvents como referencia de programación/canales.
 - Proveedor oficial integrado: Esport3 mediante los servicios públicos de geolocalización y medios de CCMA/3Cat.
 
-## Fútbol: comportamiento de la versión 0.10.9
+## Fútbol: comportamiento de la versión 0.10.10
 
 El menú Fútbol contiene únicamente dos entradas:
 
 - **Partidos de [club configurado]**.
 - **Todos los partidos**.
 
-Al abrir una de ellas, MatchFinder muestra los encuentros y las fuentes que puede asociar de forma comprobable. Al seleccionar una fuente operativa, Kodi inicia la reproducción directamente.
+Al abrir una de ellas, MatchFinder muestra solo los encuentros que tienen al menos una fuente reproducible asociada de forma comprobable. Al seleccionar una fuente operativa, Kodi inicia la reproducción directamente. Los candidatos genéricos del explorador y las fuentes de Telegram no se mezclan en esta vista.
 
 ### Asociación y comprobación
 
