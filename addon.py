@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """Kodi entry point for MatchFinder — worldwide TV, Radio, Football & Other catalogue."""
-import json
 import os
 import sys
 
@@ -20,9 +19,6 @@ from resources.lib.match_schedule import fetch_upcoming_matches, source_matches_
 from resources.lib.m3u_writer import write_m3u
 from resources.lib.national_tv import fetch_spanish_national_channels, fetch_spanish_radio_channels
 from resources.lib.qr_helper import generate_qr_png
-from resources.lib.research.repository import ResearchRepository
-from resources.lib.research.cases import CASES as RESEARCH_CASES
-from resources.lib.research.findings import FINDINGS as RESEARCH_FINDINGS
 from resources.lib.scanner import run_scan
 from resources.lib.storage.channel_repository import ChannelRepository
 from resources.lib.telegram_client import TelegramError, TelegramSource
@@ -97,7 +93,6 @@ def main_menu():
     add_item("TV", action_url("tv_menu"), is_folder=True)
     add_item("RADIO", action_url("radio_menu"), is_folder=True)
     add_item("FÚTBOL", action_url("football_menu"), is_folder=True)
-    add_item("INVESTIGACIÓN LaLiga", action_url("research_menu"), is_folder=True)
     add_item("Actualizar listas TV y Radio", action_url("export_catalogs", refresh="1"), is_folder=False)
     add_item("Configuración", action_url("settings"), is_folder=False)
     xbmcplugin.endOfDirectory(HANDLE)
@@ -723,285 +718,6 @@ def show_match_schedule(team_only=False):
     xbmcplugin.endOfDirectory(HANDLE)
 
 
-
-# --- Independent LaLiga research workspace (does not touch channel catalogue) ---
-
-def research_repository():
-    config = load_config(ADDON)
-    database = os.path.join(os.path.dirname(config["channel_db_path"]), "research.sqlite")
-    return ResearchRepository(database)
-
-
-def research_menu():
-    repo = research_repository()
-    services = repo.list_services()
-    observations = repo.list_observations(limit=1000)
-    add_item("Casos documentados ({})".format(len(RESEARCH_CASES)), action_url("research_cases"), is_folder=True)
-    add_item("Análisis: dónde falla la protección", action_url("research_findings"), is_folder=False)
-    add_item("Partidos de LaLiga EA Sports", action_url("research_matches"), is_folder=True)
-    add_item("Servicios identificados ({})".format(len(services)), action_url("research_services"), is_folder=True)
-    add_item("Añadir hallazgo manual (opcional)", action_url("research_add_service"), is_folder=False)
-    add_item("Observaciones y evidencias ({})".format(len(observations)), action_url("research_observations"), is_folder=True)
-    add_item("Exportar expediente de investigación", action_url("research_export"), is_folder=False)
-    xbmcplugin.endOfDirectory(HANDLE)
-
-
-
-
-def research_findings():
-    """Display the cross-case synthesis and its evidentiary limits."""
-    sections = []
-    for title, body, source in RESEARCH_FINDINGS:
-        sections.append("{}\n{}\n{}".format(title, body, source))
-    xbmcgui.Dialog().text(
-        "Investigación LaLiga · Dónde falla la protección",
-        "\n\n".join(sections),
-    )
-
-
-
-def research_cases():
-    """Show curated public case files; these are documentary records, not access links."""
-    cases = RESEARCH_CASES
-    labels = [
-        "{} · {} · {}".format(item["name"], item["date"], item["status"])
-        for item in cases
-    ]
-    selected = xbmcgui.Dialog().select("Casos públicos documentados", labels)
-    if selected < 0:
-        return
-    item = cases[selected]
-    body = (
-        "Fecha: {date}\nEstado: {status}\n\n"
-        "HECHOS DOCUMENTADOS\n{summary}\n\n"
-        "QUÉ REVELA SOBRE EL FALLO\n{failure}\n\n"
-        "LÍMITES DE LA EVIDENCIA\n{evidence}\n\n"
-        "FUENTE PÚBLICA\n{reference}"
-    ).format(**item)
-    xbmcgui.Dialog().text(item["name"], body)
-
-
-
-def research_matches():
-    """Browse LaLiga fixtures for evidence logging only; this view never plays streams."""
-    progress = xbmcgui.DialogProgress()
-    progress.create("Investigación LaLiga", "Consultando calendario de LaLiga EA Sports…")
-    try:
-        matches = fetch_upcoming_matches(leagues=[("esp.1", "LaLiga EA Sports")], timeout=10)
-    finally:
-        progress.close()
-    if not matches:
-        notify("No se ha podido obtener el calendario de LaLiga.", icon=xbmcgui.NOTIFICATION_WARNING)
-        return
-    labels = [
-        "{} · {}".format(match.get("kickoff_local") or "Fecha pendiente", match.get("name") or "Encuentro")
-        for match in matches[:100]
-    ]
-    selected = xbmcgui.Dialog().select("Selecciona el encuentro que vas a investigar", labels)
-    if selected >= 0:
-        research_record_observation(match=matches[selected])
-
-
-def research_services():
-    services = research_repository().list_services()
-    if not services:
-        notify("Todavía no hay servicios documentados.")
-        return
-    labels = [
-        "{} · {} · {} · {} observ.".format(
-            item["name"], item["domain"], item["state"], item["observations"]
-        ) for item in services
-    ]
-    selected = xbmcgui.Dialog().select("Servicios documentados", labels)
-    if selected >= 0:
-        research_service_detail(services[selected]["id"])
-
-
-def research_service_detail(service_id):
-    repo = research_repository()
-    service = repo.get_service(service_id)
-    if not service:
-        notify("El servicio ya no existe.", icon=xbmcgui.NOTIFICATION_WARNING)
-        return
-    observations = repo.list_observations(service_id=service_id, limit=100)
-    lines = [
-        "Dominio: {}".format(service["domain"]),
-        "Estado: {} · autorización: {}".format(service["state"], service["authorisation"]),
-        "Tipo: {}".format(service["service_type"]),
-        "Primera observación: {}".format(service["first_seen"]),
-        "Última observación: {}".format(service["last_seen"]),
-        "Referencia pública: {}".format(service["public_reference"] or "No indicada"),
-        "", "Observaciones: {}".format(len(observations)),
-    ]
-    for row in observations[:8]:
-        lines.append("{} · {} · {} · {}".format(
-            row["observed_at"], row["match_name"], row["country"], row["playback_state"]
-        ))
-    xbmcgui.Dialog().text(service["name"], "\n".join(lines))
-    if xbmcgui.Dialog().yesno("Investigación LaLiga", "¿Registrar una nueva observación de este servicio?"):
-        research_record_observation(service_id=service_id)
-
-
-def research_add_service():
-    repo = research_repository()
-    name = (xbmcgui.Dialog().input("Nombre público del servicio") or "").strip()
-    if not name:
-        return
-    domain = (xbmcgui.Dialog().input("Dominio o página pública del servicio") or "").strip()
-    if not domain:
-        return
-    method_labels = ["Web", "Aplicación", "IPTV", "P2P", "Red social", "Otro"]
-    method_values = ["web", "app", "iptv", "p2p", "social", "other"]
-    method_idx = xbmcgui.Dialog().select("Tipo de servicio", method_labels)
-    if method_idx < 0:
-        return
-    state_labels = ["No verificado", "Observado", "Histórico", "Bloqueado"]
-    state_values = ["unverified", "observed", "historical", "blocked"]
-    state_idx = xbmcgui.Dialog().select("Estado documental", state_labels)
-    if state_idx < 0:
-        return
-    auth_labels = ["Desconocido", "Autorizado", "No autorizado (acreditado)", "Presuntamente no autorizado"]
-    auth_values = ["unknown", "authorised", "unauthorised", "alleged"]
-    auth_idx = xbmcgui.Dialog().select("Estado de autorización", auth_labels)
-    if auth_idx < 0:
-        return
-    reference = (xbmcgui.Dialog().input("Referencia pública (opcional)") or "").strip()
-    notes = (xbmcgui.Dialog().input("Notas (opcional)") or "").strip()
-    try:
-        saved = repo.add_service(
-            name, domain, service_type=method_values[method_idx],
-            state=state_values[state_idx], authorisation=auth_values[auth_idx],
-            public_reference=reference, notes=notes,
-        )
-        notify("Servicio guardado: {}".format(saved["domain"]))
-        xbmc.executebuiltin("Container.Refresh")
-    except Exception as exc:
-        log("Investigación LaLiga: {}".format(exc), xbmc.LOGERROR)
-        notify("No se pudo guardar el servicio: {}".format(exc), icon=xbmcgui.NOTIFICATION_ERROR)
-
-
-def research_record_observation(match=None, service_id=None):
-    repo = research_repository()
-    services = repo.list_services()
-    if not services:
-        notify("Primero registra un servicio en Investigación LaLiga.", icon=xbmcgui.NOTIFICATION_WARNING)
-        return
-    if service_id is None:
-        labels = ["{} ({})".format(item["name"], item["domain"]) for item in services]
-        chosen = xbmcgui.Dialog().select("Servicio observado", labels)
-        if chosen < 0:
-            return
-        service_id = services[chosen]["id"]
-    service = repo.get_service(service_id)
-    if not service:
-        return
-    if match:
-        match_name = match.get("name") or "Encuentro LaLiga"
-        home, away = match.get("home_team") or "", match.get("away_team") or ""
-        kickoff = match.get("kickoff_utc") or ""
-    else:
-        match_name = (xbmcgui.Dialog().input("Encuentro (equipos)") or "").strip()
-        if not match_name:
-            return
-        home = (xbmcgui.Dialog().input("Equipo local (opcional)") or "").strip()
-        away = (xbmcgui.Dialog().input("Equipo visitante (opcional)") or "").strip()
-        kickoff = (xbmcgui.Dialog().input("Fecha/hora del partido (opcional)") or "").strip()
-    country = (xbmcgui.Dialog().input("País desde el que se comprueba", defaultt="España") or "").strip()
-    method_labels = ["Web", "Aplicación", "IPTV", "P2P", "Red social", "Otro"]
-    method_values = ["web", "app", "iptv", "p2p", "social", "other"]
-    method_idx = xbmcgui.Dialog().select("Vía de acceso observada", method_labels)
-    if method_idx < 0:
-        return
-    registration = xbmcgui.Dialog().yesno("Acceso", "¿Requiere registro?")
-    payment = xbmcgui.Dialog().yesno("Acceso", "¿Requiere pago o suscripción?")
-    vpn = xbmcgui.Dialog().yesno("Territorio", "¿Se utilizó VPN?")
-    playback_labels = [
-        "Solo anunciado", "Aparece en catálogo", "Se abre el reproductor",
-        "Reproducción parcial", "Partido completo comprobado", "Sin acceso", "No comprobado",
-    ]
-    playback_values = ["announced", "catalogued", "player_opened", "partial", "full", "no_access", "not_tested"]
-    playback_idx = xbmcgui.Dialog().select("Resultado comprobado", playback_labels)
-    if playback_idx < 0:
-        return
-    duration = 0
-    if playback_values[playback_idx] in ("partial", "full"):
-        raw = xbmcgui.Dialog().input("Minutos reproducidos (aproximados)", defaultt="90", type=xbmcgui.INPUT_NUMERIC)
-        try:
-            duration = max(0, int(raw or "0"))
-        except ValueError:
-            duration = 0
-    auth_labels = ["Desconocido", "Autorizado", "No autorizado (acreditado)", "Presuntamente no autorizado"]
-    auth_values = ["unknown", "authorised", "unauthorised", "alleged"]
-    auth_idx = xbmcgui.Dialog().select("Autorización territorial y de derechos", auth_labels)
-    if auth_idx < 0:
-        return
-    evidence = (xbmcgui.Dialog().input("Referencia pública de la evidencia (opcional)") or "").strip()
-    notes = (xbmcgui.Dialog().input("Notas de la comprobación (opcional)") or "").strip()
-    try:
-        repo.record_observation(
-            service_id, match_name, home, away, kickoff, country, method_values[method_idx],
-            registration, payment, vpn, playback_values[playback_idx], duration,
-            auth_values[auth_idx], evidence, notes,
-        )
-        notify("Observación registrada para {}".format(service["name"]))
-        xbmc.executebuiltin("Container.Refresh")
-    except Exception as exc:
-        log("Investigación LaLiga: {}".format(exc), xbmc.LOGERROR)
-        notify("No se pudo registrar la observación: {}".format(exc), icon=xbmcgui.NOTIFICATION_ERROR)
-
-
-def research_export():
-    """Export a portable evidence register without stream/player endpoints."""
-    config = load_config(ADDON)
-    repo = research_repository()
-    payload = {
-        "schema": "matchfinder-laliga-research/1.0",
-        "exported_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
-        "services": repo.list_services(),
-        "observations": repo.list_observations(limit=1000),
-        "notice": "Public service references and research records only; no playable stream URLs are stored.",
-    }
-    path = os.path.join(os.path.dirname(config["channel_db_path"]), "research-export.json")
-    try:
-        with open(path, "w", encoding="utf-8") as output:
-            json.dump(payload, output, ensure_ascii=False, indent=2)
-        xbmcgui.Dialog().ok("Investigación LaLiga", "Expediente exportado:\n{}".format(path))
-    except Exception as exc:
-        log("No se pudo exportar la investigación: {}".format(exc), xbmc.LOGERROR)
-        notify("Error exportando el expediente: {}".format(exc), icon=xbmcgui.NOTIFICATION_ERROR)
-
-
-def research_observations():
-    rows = research_repository().list_observations(limit=200)
-    if not rows:
-        notify("No hay observaciones registradas.")
-        return
-    labels = [
-        "{} · {} · {} · {} · {}".format(
-            row["observed_at"][:16], row["service_name"], row["match_name"],
-            row["country"] or "País desconocido", row["playback_state"],
-        ) for row in rows
-    ]
-    selected = xbmcgui.Dialog().select("Registro de observaciones", labels)
-    if selected < 0:
-        return
-    row = rows[selected]
-    xbmcgui.Dialog().text(
-        "Evidencia · {}".format(row["service_name"]),
-        "Dominio: {}\nEncuentro: {}\nFecha partido: {}\nPaís: {}\n"
-        "Método: {}\nRegistro: {} · Pago: {} · VPN: {}\n"
-        "Resultado: {} · Duración: {} min\nAutorización: {}\n"
-        "Referencia: {}\nHuella SHA-256: {}\nNotas: {}".format(
-            row["service_domain"], row["match_name"], row["kickoff"], row["country"],
-            row["access_method"], "Sí" if row["registration_required"] else "No",
-            "Sí" if row["payment_required"] else "No", "Sí" if row["vpn_used"] else "No",
-            row["playback_state"], row["duration_minutes"], row["authorisation"],
-            row["evidence_reference"] or "No indicada", row["evidence_fingerprint"],
-            row["notes"] or "—",
-        ),
-    )
-
-
 def show_invites():
     config = load_config(ADDON)
     repo = ChannelRepository(config["channel_db_path"])
@@ -1409,22 +1125,6 @@ def run():
         radio_menu()
     elif action == "football_menu":
         football_menu()
-    elif action == "research_menu":
-        research_menu()
-    elif action == "research_findings":
-        research_findings()
-    elif action == "research_cases":
-        research_cases()
-    elif action == "research_matches":
-        research_matches()
-    elif action == "research_services":
-        research_services()
-    elif action == "research_add_service":
-        research_add_service()
-    elif action == "research_observations":
-        research_observations()
-    elif action == "research_export":
-        research_export()
     elif action == "export_catalogs":
         export_catalog_m3us(refresh=params.get("refresh") == "1")
     elif action == "admin":
