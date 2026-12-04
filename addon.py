@@ -19,6 +19,7 @@ from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream
 from resources.lib.threecat_live import fetch_esport3_stream
 from resources.lib.quality_checker import check_stream
 from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, retain_future_broadcasts
+from resources.lib.sports_channel_catalog import fetch_sports_channels, channel_names_match
 from resources.lib.m3u_writer import write_m3u
 from resources.lib.national_tv import fetch_spanish_national_channels, fetch_spanish_radio_channels
 from resources.lib.qr_helper import generate_qr_png
@@ -696,8 +697,8 @@ def show_match_schedule(team_only=False):
     progress.create("MatchFinder", "Comprobando partidos con emisiones disponibles…")
     try:
         matches = fetch_upcoming_matches(team_filter=team_filter, timeout=10)
-        # Do not mix generic discovery/Telegram candidates into the football view.
-        # Only structured event providers added below may supply football sources.
+        # Sources are tied to the event by TVEvents broadcaster metadata.
+        # This includes public sports-channel feeds and previously verified candidates.
         candidates = []
 
         # TVEvents supplies the match-to-broadcaster association; CCMA's own API
@@ -754,6 +755,109 @@ def show_match_schedule(team_only=False):
                         checked.get("error") or checked.get("availability")), xbmc.LOGWARNING)
             except Exception as exc:
                 log("No se pudo resolver el directo oficial de Esport3: {}".format(exc), xbmc.LOGWARNING)
+
+        # Expand beyond Esport3: TVEvents identifies the channel assigned to each
+        # fixture; the public IPTV-org sports index supplies candidate channel feeds.
+        # We only test feeds whose channel name matches that event's announced channel.
+        sports_cache = os.path.join(
+            os.path.dirname(config["channel_db_path"]),
+            "sports_channels.m3u",
+        )
+        try:
+            sports_channels = fetch_sports_channels(
+                cache_path=sports_cache,
+                timeout=config.get("timeout", 12),
+            )
+        except Exception as exc:
+            sports_channels = []
+            log("No se pudo consultar el catálogo público de canales deportivos: {}".format(
+                exc), xbmc.LOGWARNING)
+
+        checked_urls = {str(item.get("url") or "").casefold() for item in candidates}
+        repo = repository()
+        for broadcast in broadcasts:
+            match = next(
+                (event for event in matches if broadcast_matches_event(broadcast, event)),
+                None,
+            )
+            if not match:
+                continue
+            for announced_channel in broadcast.get("channels") or []:
+                matches_for_channel = [
+                    row for row in sports_channels
+                    if channel_names_match(announced_channel, row.get("name"))
+                ]
+                for channel in matches_for_channel[:3]:
+                    url = str(channel.get("url") or "").strip()
+                    if not url or url.casefold() in checked_urls:
+                        continue
+                    checked_urls.add(url.casefold())
+                    try:
+                        result = check_stream(url, timeout=config.get("timeout", 10))
+                        if not result.get("ok") or result.get("availability") not in ("hls", "direct_stream"):
+                            continue
+                        title = "{} — {}".format(
+                            match.get("name") or "{} - {}".format(
+                                match.get("home_team") or "", match.get("away_team") or ""
+                            ),
+                            channel.get("name") or announced_channel,
+                        )
+                        saved = repo.upsert_stream_candidate(
+                            result.get("url") or url,
+                            title=title,
+                            source_channel="iptv-org · {}".format(channel.get("name") or announced_channel),
+                            category="FUTBOL",
+                            availability=result.get("availability"),
+                            error="",
+                            auto_activate=True,
+                        )
+                        candidates.append({
+                            "title": title,
+                            "source_channel": saved.get("source_channel") or "iptv-org",
+                            "url": result.get("url") or url,
+                            "status": saved.get("status") or "active",
+                            "availability": result.get("availability"),
+                        })
+                    except Exception as exc:
+                        log("No se pudo comprobar el canal deportivo {}: {}".format(
+                            channel.get("name") or announced_channel, exc), xbmc.LOGDEBUG)
+
+        # Reuse previously verified discoveries from all scanner/manual origins,
+        # not just the Esport3 resolver. Recheck only candidates that identify both teams.
+        try:
+            saved_candidates = repo.list_stream_candidates(
+                category="FUTBOL", status="active", limit=2000
+            )
+            for match in matches:
+                for saved in matching_stream_candidates(match, saved_candidates):
+                    url = str(saved.get("url") or "").strip()
+                    if not url or url.casefold() in checked_urls:
+                        continue
+                    checked_urls.add(url.casefold())
+                    try:
+                        result = check_stream(url, timeout=config.get("timeout", 10))
+                        if not result.get("ok") or result.get("availability") not in ("hls", "direct_stream"):
+                            repo.upsert_stream_candidate(
+                                url,
+                                title=saved.get("title") or "",
+                                source_channel=saved.get("source_channel") or "",
+                                category="FUTBOL",
+                                availability=result.get("availability") or "unavailable",
+                                error=result.get("error") or "La comprobación actual no confirma vídeo reproducible.",
+                            )
+                            continue
+                        candidates.append({
+                            "title": saved.get("title") or "",
+                            "source_channel": saved.get("source_channel") or "",
+                            "url": result.get("url") or url,
+                            "status": "active",
+                            "availability": result.get("availability"),
+                        })
+                    except Exception as exc:
+                        log("No se pudo revalidar una fuente guardada: {}".format(exc), xbmc.LOGDEBUG)
+        except Exception as exc:
+            log("No se pudieron recuperar las fuentes de fútbol guardadas: {}".format(
+                exc), xbmc.LOGWARNING)
 
         grouped = []
         for match in matches:
