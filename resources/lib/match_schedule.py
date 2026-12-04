@@ -170,6 +170,34 @@ def broadcast_matches_event(broadcast, match):
     return source_matches_event(candidate, match)
 
 
+def broadcast_stream_matches_event(broadcast, match, max_kickoff_delta_seconds=14400):
+    """Accept a linear-channel stream only while both schedules mark the same match live."""
+    if str(broadcast.get("state") or "").casefold() != "live":
+        return False
+    if str(match.get("state") or "").casefold() != "in":
+        return False
+    if not broadcast_matches_event(broadcast, match):
+        return False
+
+    broadcast_time = str(broadcast.get("kickoff_utc") or "").strip()
+    match_time = str(match.get("kickoff_utc") or "").strip()
+    if not broadcast_time or not match_time:
+        return False
+    try:
+        def parse_utc(value):
+            if value.endswith("Z"):
+                value = value[:-1] + "+00:00"
+            parsed = datetime.fromisoformat(value)
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(timezone.utc)
+
+        delta = abs((parse_utc(broadcast_time) - parse_utc(match_time)).total_seconds())
+    except (TypeError, ValueError):
+        return False
+    return delta <= max_kickoff_delta_seconds
+
+
 def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8):
     """Fetch upcoming/live matches across major football leagues, optionally filtered by team."""
     target_leagues = list(leagues or DEFAULT_LEAGUES)
