@@ -936,117 +936,9 @@ def show_match_schedule(team_only=False):
                 isFolder=False,
             )
 
-    xbmcplugin.endOfDirectory(HANDLE)
+    xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
 
 
-
-def show_spanish_broadcasts(team_only=False):
-    """Show Spanish TV broadcasters for today's football fixtures; this is not a player."""
-    config = load_config(ADDON)
-    club = config.get("football_club") or "FC Barcelona"
-    team_filter = club.replace("FC ", "").strip() if team_only else ""
-    cache_path = os.path.join(
-        os.path.dirname(config["channel_db_path"]),
-        "spanish_broadcasts.json",
-    )
-
-    progress = xbmcgui.DialogProgress()
-    progress.create("MatchFinder", "Consultando emisiones de fútbol en España…")
-    try:
-        matches = fetch_spanish_broadcasts(
-            cache_path=cache_path,
-            timeout=config.get("timeout", 10),
-            team_filter=team_filter,
-        )
-    except Exception as exc:
-        log("No se pudo consultar la guía de emisiones: {}".format(exc), xbmc.LOGERROR)
-        notify(
-            "No se pudo consultar la guía de emisiones de España.",
-            icon=xbmcgui.NOTIFICATION_WARNING,
-        )
-        xbmcplugin.endOfDirectory(HANDLE)
-        return
-    finally:
-        progress.close()
-
-    xbmcplugin.setContent(HANDLE, "videos")
-    if not matches:
-        notify("No hay partidos con canales españoles en la programación actual.")
-        xbmcplugin.endOfDirectory(HANDLE)
-        return
-
-    for match in matches[:150]:
-        channels = " · ".join(match.get("channels") or [])
-        when = "EN DIRECTO" if match.get("state") == "live" else (match.get("kickoff_local") or "Hoy")
-        label = "{} · {} — {} · {}".format(
-            when,
-            match.get("home_team") or "Local",
-            match.get("away_team") or "Visitante",
-            channels,
-        )
-        if match.get("stale"):
-            label = "[DATOS ALMACENADOS] " + label
-
-        item = xbmcgui.ListItem(label=label)
-        item.setInfo("video", {
-            "title": "{} - {}".format(
-                match.get("home_team") or "",
-                match.get("away_team") or "",
-            ),
-            "plot": "{}\\nCanales en España: {}\\nFuente: TVEvents.org\\n{}".format(
-                match.get("league") or "Fútbol",
-                channels,
-                match.get("match_url") or "",
-            ),
-            "mediatype": "video",
-        })
-        xbmcplugin.addDirectoryItem(
-            HANDLE,
-            action_url("broadcast_info", match_id=match.get("id")),
-            item,
-            isFolder=False,
-        )
-
-    xbmcplugin.endOfDirectory(HANDLE)
-
-
-def show_spanish_broadcast_info(match_id):
-    """Explain the broadcaster listing without implying that it is a playable stream."""
-    config = load_config(ADDON)
-    cache_path = os.path.join(
-        os.path.dirname(config["channel_db_path"]),
-        "spanish_broadcasts.json",
-    )
-    try:
-        matches = fetch_spanish_broadcasts(
-            cache_path=cache_path,
-            timeout=config.get("timeout", 10),
-        )
-        scheduled_cache = os.path.join(
-            os.path.dirname(config["channel_db_path"]),
-            "scheduled_broadcasts.json",
-        )
-        retained = retain_future_broadcasts(matches, cache_path=scheduled_cache)
-        match = next((row for row in matches if row.get("id") == str(match_id)), None)
-        if not match:
-            match = next((row for row in retained if row.get("id") == str(match_id)), None)
-    except Exception as exc:
-        log("No se pudo recuperar el detalle de la emisión: {}".format(exc), xbmc.LOGERROR)
-        notify("No se pudo recuperar el detalle de la emisión.", icon=xbmcgui.NOTIFICATION_WARNING)
-        return
-
-    if not match:
-        notify("El partido ya no aparece en la programación actual.")
-        return
-
-    message = "{}\\n{} — {}\\n\\nCanales en España:\\n{}\\n\\nFuente: TVEvents.org\\n{}\\n\\nLa guía identifica canales y plataformas; no proporciona una URL de vídeo reproducible.".format(
-        match.get("league") or "Fútbol",
-        match.get("home_team") or "",
-        match.get("away_team") or "",
-        "\\n".join(match.get("channels") or []),
-        match.get("match_url") or "",
-    )
-    xbmcgui.Dialog().ok("Emisiones de fútbol en España", message)
 
 def show_invites():
     config = load_config(ADDON)
@@ -1465,10 +1357,6 @@ def run():
         scan(refresh_tdt_radios=False)
     elif action == "schedule":
         show_match_schedule(team_only=params.get("team") == "1")
-    elif action == "broadcasts":
-        show_spanish_broadcasts(team_only=params.get("team") == "1")
-    elif action == "broadcast_info":
-        show_spanish_broadcast_info(params.get("match_id", ""))
     elif action == "refresh_tdt":
         scan(refresh_tdt_radios=True)
     elif action == "discover":
