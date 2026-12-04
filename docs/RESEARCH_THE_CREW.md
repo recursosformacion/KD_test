@@ -16,7 +16,7 @@ The Crew no obtiene todas las emisiones de una única API ni de una lista M3U un
 4. **Resolución por dominio/proveedor.** La URL de la fuente suele ser una página intermediaria, no el manifiesto de vídeo. Un conjunto de resolutores específicos interpreta cada proveedor y trata de obtener un medio reproducible.
 5. **Fallback.** Si falla una fuente, la implementación puede buscar el mismo evento en otras fuentes de la categoría deportiva y ofrecer alternativas. También hay búsqueda manual por nombre/equipos.
 
-En los espejos examinados, los módulos de agenda y resolución aparecen como código Python alojado en ficheros con extensión `.xml`; la extensión no describe su contenido real. La lista remota incluye numerosas implementaciones específicas de proveedores, y la capa de reproducción incluye lógica separada para HLS y cabeceras/sesiones.
+En los espejos examinados, los módulos de agenda y resolución aparecen como código Python alojado en ficheros con extensión `.xml`; la extensión no describe su contenido real. En el espejo consultado, el módulo de agenda contiene 87 métodos y el de resolución 143; esas cifras incluyen utilidades internas y no equivalen al número de fuentes, pero muestran la cantidad de adaptadores específicos por proveedor y funciones auxiliares. La capa de reproducción incluye lógica separada para HLS y gestión de sesiones/cabeceras. No se reproducen aquí nombres de proveedores de retransmisiones de terceros ni detalles de resolución.
 
 ## Qué explica esto y qué no
 
