@@ -687,7 +687,7 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
 
 
 def show_match_schedule(team_only=False):
-    """Show every verified match/source pair, including official 3Cat live coverage."""
+    """Show only match/source pairs tied to structured event data and verified media."""
     config = load_config(ADDON)
     club = config.get("football_club") or "FC Barcelona"
     team_filter = club.replace("FC ", "").strip() if team_only else ""
@@ -696,9 +696,9 @@ def show_match_schedule(team_only=False):
     progress.create("MatchFinder", "Comprobando partidos con emisiones disponibles…")
     try:
         matches = fetch_upcoming_matches(team_filter=team_filter, timeout=10)
-        candidates = repository().list_stream_candidates(
-            category="FUTBOL", status="active", limit=2000
-        )
+        # Do not mix generic discovery/Telegram candidates into the football view.
+        # Only structured event providers added below may supply football sources.
+        candidates = []
 
         # TVEvents supplies the match-to-broadcaster association; CCMA's own API
         # supplies the actual Esport3 HLS URL. A channel name alone is never playable.
