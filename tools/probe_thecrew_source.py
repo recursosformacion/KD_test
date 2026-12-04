@@ -50,6 +50,30 @@ def analyze(label, zf):
     sports_plugin_refs = len(re.findall(r"script\.crew\.sports", all_text, re.I))
     m3u8_refs = len(re.findall(r"\.m3u8", all_text, re.I))
     schedule_terms = len(re.findall(r"schedule|broadcast|fixture|scoreboard", all_text, re.I))
+    keyword_files = []
+    for file_name, text in py_text.items():
+        counts = {
+            key: len(re.findall(pattern, text, re.I))
+            for key, pattern in {
+                "sports": r"sports?",
+                "football": r"football",
+                "schedule": r"schedule",
+                "daddylive": r"daddylive",
+                "live": r"live",
+            }.items()
+        }
+        if any(counts.values()):
+            keyword_files.append({"path": file_name, "counts": counts})
+    cdn_body = ""
+    for file_name, text in py_text.items():
+        match = re.search(r"^\\s*def cdnImport\\s*\\(.*?(?=^\\s*def |^\\s*class |\\Z)", text, re.M | re.S)
+        if match:
+            cdn_body = match.group(0)
+            break
+    cdn_integrity = any(
+        term in cdn_body.casefold()
+        for term in ("sha256", "sha-256", "md5", "verify_signature", "ed25519", "hmac")
+    )
     return {
         "package": label,
         "zip_entries": len(names),
