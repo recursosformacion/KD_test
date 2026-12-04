@@ -133,6 +133,30 @@ def source_matches_event(candidate, match):
             home, away = _team_match_terms(teams[0]), _team_match_terms(teams[1])
     return bool(home and away and (home & haystack) and (away & haystack))
 
+
+
+def matching_stream_candidates(match, candidates):
+    """Return all active, direct playable candidates that identify both opponents."""
+    playable = []
+    for candidate in candidates or []:
+        if candidate.get("status") != "active":
+            continue
+        if candidate.get("availability") not in ("hls", "direct_stream"):
+            continue
+        url = str(candidate.get("url") or "").strip()
+        if not url.lower().startswith(("http://", "https://")):
+            continue
+        if source_matches_event(candidate, match):
+            playable.append(candidate)
+    playable.sort(key=lambda item: (
+        0 if item.get("availability") == "hls" else 1,
+        (item.get("title") or "").casefold(),
+        (item.get("source_channel") or "").casefold(),
+        (item.get("url") or "").casefold(),
+    ))
+    return playable
+
+
 def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8):
     """Fetch upcoming/live matches across major football leagues, optionally filtered by team."""
     target_leagues = list(leagues or DEFAULT_LEAGUES)
