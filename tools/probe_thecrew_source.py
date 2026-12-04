@@ -69,6 +69,9 @@ def analyze(label, zf):
         "m3u8_string_count": m3u8_refs,
         "schedule_related_term_count": schedule_terms,
         "sports_word_count": len(re.findall(r"sport", all_text, re.I)),
+        "cdnImport_call_count": len(re.findall(r"cdnImport\\s*\\(", all_text)),
+        "cdnImport_integrity_check_in_function": cdn_integrity,
+        "keyword_files": keyword_files[:80],
     }
 
 
