@@ -184,6 +184,33 @@ def matching_stream_candidates(match, candidates):
 
 
 
+
+def matching_unverified_candidates(match, candidates):
+    """Return pending third-party HTTP candidates without probing them.
+
+    Event association is metadata-only; media validation is deferred until the
+    user selects a candidate for playback.
+    """
+    pending = []
+    seen = set()
+    for candidate in candidates or []:
+        if candidate.get("status") != "pending":
+            continue
+        url = str(candidate.get("url") or "").strip()
+        if not url.lower().startswith(("http://", "https://")):
+            continue
+        key = url.casefold()
+        if key in seen or not source_matches_event(candidate, match):
+            continue
+        seen.add(key)
+        pending.append(candidate)
+    pending.sort(key=lambda item: (
+        (item.get("title") or "").casefold(),
+        (item.get("source_channel") or "").casefold(),
+    ))
+    return pending
+
+
 def broadcast_matches_event(broadcast, match):
     """Match a TV broadcast row to an ESPN fixture using both opponents."""
     candidate = {
