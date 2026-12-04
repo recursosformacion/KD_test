@@ -1,0 +1,22 @@
+name: Temporary The Crew source inspection
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/thecrew-source-probe.yml"
+      - "tools/probe_thecrew_source.py"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Inspect official The Crew packages (redacted summary)
+        run: python tools/probe_thecrew_source.py
