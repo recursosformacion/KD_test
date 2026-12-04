@@ -8,8 +8,8 @@
   </extension>
   <extension point="xbmc.service" library="service.py"/>
   <extension point="xbmc.addon.metadata">
-    <summary lang="es_ES">Catálogo mundial de TDT, radios, fútbol y otras cadenas con descubrimiento Telegram para Kodi.</summary>
-    <description lang="es_ES">Catálogo mundial navegable por país, región, idioma y temática (TDT nacionales y autonómicos, Radios separadas, Fútbol y Otras cadenas). TV y Radio disponen de listas M3U independientes para IPTV Simple Client. Fútbol se consulta y reproduce desde el propio MatchFinder; el club seguido es configurable.</description>
+    <summary lang="es_ES">Televisión, radio y agenda de fútbol con fuentes disponibles para Kodi.</summary>
+    <description lang="es_ES">Catálogo de televisión y radio con listas M3U independientes para IPTV Simple Client. En Fútbol muestra los partidos del club seguido o la agenda completa y presenta únicamente fuentes asociadas al encuentro y técnicamente disponibles. La reproducción se inicia desde MatchFinder.</description>
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
