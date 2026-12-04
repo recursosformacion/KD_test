@@ -724,7 +724,9 @@ def show_match_schedule(team_only=False):
         )
         # Persist future announcements for rechecking at kickoff.
         # The schedule is not a playable item and is deliberately not listed here.
-        retain_future_broadcasts(broadcasts, cache_path=scheduled_cache)
+        scheduled_broadcasts = retain_future_broadcasts(
+            broadcasts, cache_path=scheduled_cache
+        )
 
         esport3_matches = []
         for broadcast in broadcasts:
@@ -888,10 +890,64 @@ def show_match_schedule(team_only=False):
         progress.close()
 
     xbmcplugin.setContent(HANDLE, "videos")
-    if not grouped:
-        notify("No hay partidos con una emisión de vídeo comprobada ahora mismo.")
+
+    # Los anuncios futuros se muestran como agenda, nunca como elementos reproducibles.
+    # Cuando hay una fuente ya comprobada para ese encuentro, prevalece la entrada
+    # reproducible y se evita duplicarla en la sección de programados.
+    def event_key(row):
+        return (
+            str(row.get("home_team") or "").strip().casefold(),
+            str(row.get("away_team") or "").strip().casefold(),
+            str(row.get("kickoff_utc") or "").strip(),
+        )
+
+    playable_keys = {event_key(match) for match, _sources in grouped}
+    visible_scheduled = [
+        row for row in scheduled_broadcasts
+        if row.get("schedule_state") in ("scheduled", "awaiting_stream")
+        and event_key(row) not in playable_keys
+    ]
+
+    if not grouped and not visible_scheduled:
+        notify("No hay emisiones comprobadas ni partidos anunciados pendientes.")
         xbmcplugin.endOfDirectory(HANDLE)
         return
+
+    for row in visible_scheduled[:100]:
+        state_label = (
+            "COMPROBANDO EMISIÓN"
+            if row.get("schedule_state") == "awaiting_stream"
+            else "PROGRAMADO"
+        )
+        home = row.get("home_team") or "Local"
+        away = row.get("away_team") or "Visitante"
+        when = row.get("kickoff_local") or "Hora por confirmar"
+        channels = row.get("channels") or []
+        channel_text = ", ".join(str(channel) for channel in channels) or "Canal por confirmar"
+        label = "{} · {} · {} - {}".format(state_label, when, home, away)
+        item = xbmcgui.ListItem(label=label)
+        item.setInfo("video", {
+            "title": "{} - {}".format(home, away),
+            "plot": (
+                "Encuentro anunciado; todavía no hay una dirección de vídeo "
+                "comprobada.\nFecha: {}\nCanales anunciados: {}\n"
+                "La disponibilidad se comprobará al comenzar el encuentro."
+            ).format(when, channel_text),
+            "mediatype": "video",
+        })
+        xbmcplugin.addDirectoryItem(
+            HANDLE,
+            action_url(
+                "scheduled_info",
+                home=home,
+                away=away,
+                when=when,
+                channels=channel_text,
+                state=state_label,
+            ),
+            item,
+            isFolder=False,
+        )
 
     for match, sources in grouped[:100]:
         when = "EN DIRECTO" if match.get("state") == "in" else (match.get("kickoff_local") or "Próximo")
@@ -1302,6 +1358,19 @@ def scan(channels_override=None, refresh_tdt_radios=False):
         progress.close()
 
 
+def show_scheduled_info(home, away, when, channels, state):
+    """Explain that a scheduled fixture is announced but not yet playable."""
+    xbmcgui.Dialog().ok(
+        "MatchFinder · {}".format(state or "Programado"),
+        "{} - {}\\n{}\\nCanales anunciados: {}\\n\\n"
+        "MatchFinder comprobará la emisión cuando comience el encuentro. "
+        "Esta entrada todavía no contiene una dirección de vídeo.".format(
+            home or "Local", away or "Visitante", when or "Hora por confirmar",
+            channels or "Por confirmar",
+        ),
+    )
+
+
 def show_m3u_location():
     config = load_config(ADDON)
     xbmcgui.Dialog().ok(
@@ -1335,6 +1404,12 @@ def run():
         play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""))
     elif action == "show_candidate_url":
         show_candidate_url(params.get("url", ""), params.get("title", "Fuente de vídeo"))
+    elif action == "scheduled_info":
+        show_scheduled_info(
+            params.get("home", ""), params.get("away", ""),
+            params.get("when", ""), params.get("channels", ""),
+            params.get("state", "Programado"),
+        )
     elif action == "toggle_fav":
         toggle_favorite(params.get("identifier", ""))
     elif action == "change_cat":
