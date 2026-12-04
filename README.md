@@ -39,6 +39,8 @@ La asociación automática de fuentes con cada partido y la comprobación espec�
 - La ficha de cada fuente incluye la dirección directa; el menú contextual permite mostrarla completa.
 - MatchFinder vuelve a comprobar la dirección al seleccionarla. Si ya no devuelve un manifiesto HLS o un flujo multimedia directo, no inicia la reproducción y descarta esa fuente de la lista visible.
 - Las fuentes de esta función proceden del catálogo local de emisiones verificadas. La guía TVEvents.org sigue siendo informativa y nunca se trata como una fuente de vídeo.
+- Proveedor oficial adicional: Esport3 se resuelve mediante las API públicas de geolocalización y medios de CCMA/3Cat. Solo se incorpora a un partido cuando la guía de emisiones asocia expresamente Esport3 con ambos equipos y el HLS devuelto supera la comprobación multimedia.
+- La resolución respeta el perfil geográfico que devuelve 3Cat; no fuerza ubicaciones ni evita restricciones territoriales.
 
 ## Seguridad y compatibilidad
 
