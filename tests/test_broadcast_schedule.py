@@ -2,6 +2,7 @@
 import json
 import os
 import tempfile
+from datetime import datetime, timezone
 import unittest
 from unittest import mock
 
@@ -85,6 +86,43 @@ class BroadcastScheduleTests(unittest.TestCase):
             self.assertEqual(len(second), 1)
             request.assert_called_once()
 
+
+
+    def test_future_broadcast_is_retained_until_kickoff_passes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = os.path.join(directory, "scheduled.json")
+            announced = [{
+                "id": "future-1",
+                "home_team": "Barcelona",
+                "away_team": "Celta Vigo",
+                "kickoff_utc": "2026-12-04T20:00:00Z",
+                "channels": ["Esport3"],
+                "state": "prematch",
+            }]
+            before = datetime(2026, 12, 4, 19, 59, tzinfo=timezone.utc)
+            at_start = datetime(2026, 12, 4, 20, 0, tzinfo=timezone.utc)
+            after = datetime(2026, 12, 4, 20, 1, tzinfo=timezone.utc)
+            self.assertEqual(len(broadcasts.retain_future_broadcasts(announced, cache_path, before)), 1)
+            self.assertEqual(len(broadcasts.retain_future_broadcasts([], cache_path, at_start)), 1)
+            self.assertEqual(broadcasts.retain_future_broadcasts([], cache_path, after), [])
+
+    def test_future_announcement_does_not_need_a_playable_url(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = os.path.join(directory, "scheduled.json")
+            row = {
+                "id": "future-2",
+                "home_team": "Barcelona",
+                "away_team": "Celta Vigo",
+                "kickoff_utc": "2026-12-04T21:00:00Z",
+                "channels": ["Esport3"],
+                "state": "prematch",
+            }
+            result = broadcasts.retain_future_broadcasts(
+                [row], cache_path,
+                datetime(2026, 12, 4, 18, 0, tzinfo=timezone.utc),
+            )
+            self.assertEqual(result[0]["id"], "future-2")
+            self.assertNotIn("url", result[0])
 
 if __name__ == "__main__":
     unittest.main()
