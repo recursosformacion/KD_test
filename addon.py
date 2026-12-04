@@ -22,6 +22,7 @@ from resources.lib.national_tv import fetch_spanish_national_channels, fetch_spa
 from resources.lib.qr_helper import generate_qr_png
 from resources.lib.research.repository import ResearchRepository
 from resources.lib.research.cases import CASES as RESEARCH_CASES
+from resources.lib.research.findings import FINDINGS as RESEARCH_FINDINGS
 from resources.lib.scanner import run_scan
 from resources.lib.storage.channel_repository import ChannelRepository
 from resources.lib.telegram_client import TelegramError, TelegramSource
@@ -736,12 +737,26 @@ def research_menu():
     services = repo.list_services()
     observations = repo.list_observations(limit=1000)
     add_item("Casos documentados ({})".format(len(RESEARCH_CASES)), action_url("research_cases"), is_folder=True)
+    add_item("Análisis: dónde falla la protección", action_url("research_findings"), is_folder=False)
     add_item("Partidos de LaLiga EA Sports", action_url("research_matches"), is_folder=True)
     add_item("Servicios identificados ({})".format(len(services)), action_url("research_services"), is_folder=True)
     add_item("Añadir hallazgo manual (opcional)", action_url("research_add_service"), is_folder=False)
     add_item("Observaciones y evidencias ({})".format(len(observations)), action_url("research_observations"), is_folder=True)
     add_item("Exportar expediente de investigación", action_url("research_export"), is_folder=False)
     xbmcplugin.endOfDirectory(HANDLE)
+
+
+
+
+def research_findings():
+    """Display the cross-case synthesis and its evidentiary limits."""
+    sections = []
+    for title, body, source in RESEARCH_FINDINGS:
+        sections.append("{}\n{}\n{}".format(title, body, source))
+    xbmcgui.Dialog().text(
+        "Investigación LaLiga · Dónde falla la protección",
+        "\n\n".join(sections),
+    )
 
 
 
@@ -1396,6 +1411,8 @@ def run():
         football_menu()
     elif action == "research_menu":
         research_menu()
+    elif action == "research_findings":
+        research_findings()
     elif action == "research_cases":
         research_cases()
     elif action == "research_matches":
