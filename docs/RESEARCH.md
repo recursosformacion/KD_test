@@ -22,6 +22,10 @@ La entrada **INVESTIGACIÓN LaLiga** es un espacio documental independiente para
 
 Los casos documentados no son servicios operativos ni enlaces de acceso. Se utilizan referencias públicas institucionales. Cuando una nota no publica el dominio o la identidad de los servicios, MatchFinder no inventa esos datos. Los casos históricos no acreditan disponibilidad actual ni reproducción de un partido completo.
 
+## Informe de resultados
+
+El análisis transversal está en [`RESEARCH_FINDINGS.md`](RESEARCH_FINDINGS.md) y también aparece en Kodi en «Análisis: dónde falla la protección». Distingue las capas de señal, plataforma, CDN/hosting, distribución, reventa y pagos. Incluye los límites de la evidencia y las comprobaciones que siguen pendientes.
+
 ## Estados de comprobación
 
 - `announced`: el servicio anuncia el encuentro.
