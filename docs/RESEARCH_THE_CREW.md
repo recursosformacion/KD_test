@@ -81,3 +81,34 @@ MatchFinder no debe reproducir el sistema de scraping/resolución de terceros. L
 - Complemento deportivo antiguo `script.crew.sports` (repositorio separado): https://github.com/repoil/club/tree/master/script.crew.sports
 
 La inspección de ZIP se realizó sin copiar ni publicar direcciones de retransmisiones de terceros.
+
+
+## Verificación de vigencia de los catálogos (4 de diciembre de 2026)
+
+Se han vuelto a consultar los XML reales del repositorio remoto `posadka/xmls2`, no solo la descripción del addon. Resultados de la revisión:
+
+| Catálogo | Entradas | Estructura observada | Última modificación del fichero |
+|---|---:|---|---|
+| `sports/channels/channels.xml` | 12 | 9 enlaces multimedia directos reconocibles; también hay referencias a otros XML | 14-05-2022 |
+| `sports/channels/sports-streams.xml` | 47 | 46 rutas `plugin://` que delegan en SportsDevil | 14-05-2022 |
+| `sports/fifa/fifa.xml` | 29 | 56 enlaces basados en macros `$doregex`; incluye búsqueda de eventos y adaptadores externos | 04-12-2026 04:48 UTC |
+| `sports/fullsites/fullsites.xml` | 31 | 63 enlaces basados en macros `$doregex` | 03-12-2026 01:12 UTC |
+| `sports/replays/replays.xml` | 22 | 32 enlaces basados en macros `$doregex` | 30-11-2026 03:50 UTC |
+
+La fecha de modificación importa: los catálogos de canales y SportsDevil llevan más de cuatro años sin cambios. No deben tratarse como fuentes actuales sin una verificación individual. En cambio, FIFA, Full Sites y Replays siguen recibiendo modificaciones recientes.
+
+### Qué aporta cada grupo a la búsqueda de fútbol
+
+- **FIFA:** es el catálogo más relevante para partidos de fútbol. No contiene 29 URLs de vídeo: contiene 29 entradas de menú y 56 referencias de enlace, en su mayoría macros que llaman a listas auxiliares y páginas de proveedores externos. La dirección final se obtiene después de ejecutar esas reglas.
+- **Full Sites:** agrega fuentes externas de eventos y páginas completas. Su contenido también es dinámico y requiere procesar las macros.
+- **Channels:** es un directorio de canales, no una agenda de encuentros. La presencia de un canal no demuestra que esté emitiendo el partido.
+- **Sports Streams:** no entrega directamente el vídeo desde el XML; delega la navegación en SportsDevil.
+- **Replays:** cubre principalmente repeticiones y deportes de combate, no es la fuente principal para localizar partidos de fútbol en directo.
+
+### Comparación con MatchFinder 0.10.15
+
+La revisión del código de MatchFinder confirma que **0.10.15 todavía no consulta ninguno de esos cinco catálogos de The Crew**. Su búsqueda deportiva sigue apoyándose en TVEvents, el M3U Sports de iptv-org y el acceso específico a Esport3. Por tanto, la ampliación anterior no incorporó todavía la cobertura de proveedores que aparece en FIFA y Full Sites.
+
+Además, la comprobación añadida en 0.10.15 limita la reproducción automática a una lista de dominios de emisoras. Esa condición técnica excluye por diseño muchos de los hosts que aparecen en los catálogos de terceros; no debe interpretarse como una conclusión sobre la legalidad de una dirección ni confundirse con una comprobación de permisos.
+
+**Conclusión de la auditoría:** las fuentes relevantes ya están identificadas y su vigencia está diferenciada. Las listas FIFA y Full Sites son las que requieren el análisis más profundo; Channels y Sports Streams son catálogos antiguos y de otra naturaleza. No se debe afirmar que MatchFinder las utiliza hasta que exista un conector explícito y pruebas que lo demuestren.
