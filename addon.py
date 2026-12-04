@@ -119,9 +119,6 @@ def football_menu():
     club = config.get("football_club") or "FC Barcelona"
     add_item("Partidos de {}".format(club), action_url("schedule", team="1"), is_folder=True)
     add_item("Todos los partidos", action_url("schedule"), is_folder=True)
-    add_item("Emisiones de hoy en España — todos los partidos", action_url("broadcasts"), is_folder=True)
-    add_item("Emisiones de hoy en España — {}".format(club), action_url("broadcasts", team="1"), is_folder=True)
-    add_item("Buscar y comprobar fuentes deportivas", action_url("scan"), is_folder=False)
     xbmcplugin.endOfDirectory(HANDLE)
 
 
