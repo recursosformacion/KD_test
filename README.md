@@ -33,6 +33,13 @@ La asociación automática de fuentes con cada partido y la comprobación espec�
 - Esta guía identifica canales y plataformas; no obtiene direcciones de vídeo ni sustituye la reproducción verificada del apartado FÚTBOL.
 - Uso personal no comercial y atribución a TVEvents.org; la consulta respeta su límite publicado de una petición cada cinco segundos.
 
+### Reproducción de fuentes verificadas (0.10.6)
+
+- Cada partido muestra una línea independiente por cada dirección de vídeo activa que identifica a los dos equipos.
+- La ficha de cada fuente incluye la dirección directa; el menú contextual permite mostrarla completa.
+- MatchFinder vuelve a comprobar la dirección al seleccionarla. Si ya no devuelve un manifiesto HLS o un flujo multimedia directo, no inicia la reproducción y descarta esa fuente de la lista visible.
+- Las fuentes de esta función proceden del catálogo local de emisiones verificadas. La guía TVEvents.org sigue siendo informativa y nunca se trata como una fuente de vídeo.
+
 ## Seguridad y compatibilidad
 
 - No se entra automáticamente en grupos privados ni se eluden restricciones, DRM o autenticación.
