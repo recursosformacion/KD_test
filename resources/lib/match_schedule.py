@@ -98,7 +98,7 @@ def _fetch_league(slug, label, timeout=8):
     try:
         req = Request(
             url,
-            headers={"User-Agent": "MatchFinder-Kodi/0.10.16", "Accept": "application/json"},
+            headers={"User-Agent": "MatchFinder-Kodi/0.10.17", "Accept": "application/json"},
         )
         with urlopen(req, timeout=timeout) as resp:
             payload = json.loads(resp.read().decode("utf-8", "replace"))
@@ -117,17 +117,23 @@ def _normalise_words(value):
 
 def _team_match_terms(team_name):
     words = _normalise_words(team_name)
-    words.discard("fc")
-    words.discard("cf")
-    words.discard("ac")
-    words.discard("club")
+    words.difference_update(("fc", "cf", "ac", "club"))
     if "barcelona" in words:
-        words.add("barca")
+        words.discard("barca")
+    elif words == {"barca"}:
+        words = {"barcelona"}
     if "paris" in words and ("saint" in words or "germain" in words):
         words.add("psg")
     if "manchester" in words and "united" in words:
         words.add("manutd")
     return {word for word in words if len(word) >= 3}
+
+
+def team_name_matches_filter(team_name, team_filter):
+    """Match a club identity, not another team sharing one city token."""
+    wanted = _team_match_terms(team_filter)
+    actual = _team_match_terms(team_name)
+    return bool(wanted and actual and wanted == actual)
 
 
 def source_matches_event(candidate, match):
@@ -222,16 +228,12 @@ def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8):
 
     needle = (team_filter or "").strip()
     if needle:
-        wanted = _team_match_terms(needle)
         all_matches = [
             match for match in all_matches
             if (
-                (wanted and (
-                    wanted.issubset(_team_match_terms(match.get("home_team") or ""))
-                    or wanted.issubset(_team_match_terms(match.get("away_team") or ""))
-                    or any(wanted.issubset(_team_match_terms(team)) for team in match.get("teams") or [])
-                ))
-                or needle.casefold() in (match.get("league") or "").casefold()
+                team_name_matches_filter(match.get("home_team") or "", needle)
+                or team_name_matches_filter(match.get("away_team") or "", needle)
+                or any(team_name_matches_filter(team, needle) for team in match.get("teams") or [])
             )
         ]
 
