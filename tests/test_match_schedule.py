@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import unittest
 
-from resources.lib.match_schedule import parse_espn_scoreboard, source_matches_event, matching_stream_candidates
+from resources.lib.match_schedule import parse_espn_scoreboard, source_matches_event, matching_stream_candidates, broadcast_matches_event
 
 
 class MatchScheduleTests(unittest.TestCase):
@@ -49,6 +49,13 @@ class MatchScheduleTests(unittest.TestCase):
             [item["url"] for item in result],
             ["https://cdn.example/one.m3u8", "https://cdn.example/two.mp4"],
         )
+
+
+    def test_broadcast_is_associated_only_when_both_teams_match(self):
+        broadcast = {"home_team": "FC Barcelona", "away_team": "Paris Saint-Germain"}
+        self.assertTrue(broadcast_matches_event(broadcast, self.match))
+        wrong = {"home_team": "FC Barcelona", "away_team": "Chelsea"}
+        self.assertFalse(broadcast_matches_event(wrong, self.match))
 
     def test_parser_keeps_event_identity_and_home_away_teams(self):
         payload = {
