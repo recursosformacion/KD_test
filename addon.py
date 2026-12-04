@@ -19,7 +19,7 @@ from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream
 from resources.lib.threecat_live import fetch_esport3_stream
 from resources.lib.quality_checker import check_stream
 from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, retain_future_broadcasts
-from resources.lib.sports_channel_catalog import fetch_sports_channels, channel_names_match, is_official_broadcaster_url
+from resources.lib.sports_channel_catalog import fetch_sports_channels, channel_names_match, is_http_media_candidate_url
 from resources.lib.m3u_writer import write_m3u
 from resources.lib.national_tv import fetch_spanish_national_channels, fetch_spanish_radio_channels
 from resources.lib.qr_helper import generate_qr_png
@@ -781,13 +781,15 @@ def show_match_schedule(team_only=False):
                 (event for event in matches if broadcast_matches_event(broadcast, event)),
                 None,
             )
-            if not match:
+            if not match or not broadcast_stream_matches_event(broadcast, match):
+                # A linear channel is not a match-specific stream before kickoff.
+                # Keep the announcement scheduled until the match is actually live.
                 continue
             for announced_channel in broadcast.get("channels") or []:
                 matches_for_channel = [
                     row for row in sports_channels
                     if channel_names_match(announced_channel, row.get("name"))
-                    and is_official_broadcaster_url(row.get("url"))
+                    and is_http_media_candidate_url(row.get("url"))
                 ]
                 for channel in matches_for_channel[:3]:
                     url = str(channel.get("url") or "").strip()
@@ -839,7 +841,7 @@ def show_match_schedule(team_only=False):
             # is limited to feeds served by the broadcaster's own HTTPS domain.
             playback_candidates = [
                 item for item in saved_candidates
-                if is_official_broadcaster_url(item.get("url"))
+                if is_http_media_candidate_url(item.get("url"))
             ]
             for match in matches:
                 for saved in matching_stream_candidates(match, playback_candidates):
