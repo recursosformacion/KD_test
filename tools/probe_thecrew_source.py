@@ -66,9 +66,11 @@ def analyze(label, zf):
             keyword_files.append({"path": file_name, "counts": counts})
     cdn_body = ""
     for file_name, text in py_text.items():
-        match = re.search(r"^\\s*def cdnImport\\s*\\(.*?(?=^\\s*def |^\\s*class |\\Z)", text, re.M | re.S)
-        if match:
-            cdn_body = match.group(0)
+        start = text.find("def cdnImport")
+        if start >= 0:
+            ends = [pos for pos in (text.find("\\ndef ", start + 1), text.find("\\nclass ", start + 1)) if pos >= 0]
+            end = min(ends) if ends else len(text)
+            cdn_body = text[start:end]
             break
     cdn_integrity = any(
         term in cdn_body.casefold()
@@ -93,7 +95,7 @@ def analyze(label, zf):
         "m3u8_string_count": m3u8_refs,
         "schedule_related_term_count": schedule_terms,
         "sports_word_count": len(re.findall(r"sport", all_text, re.I)),
-        "cdnImport_call_count": len(re.findall(r"cdnImport\\s*\\(", all_text)),
+        "cdnImport_call_count": all_text.count("cdnImport"),
         "cdnImport_integrity_check_in_function": cdn_integrity,
         "keyword_files": keyword_files[:80],
     }
