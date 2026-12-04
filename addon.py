@@ -15,10 +15,10 @@ import xbmcplugin
 from resources.lib.catalog_sources import CatalogRegistry
 from resources.lib.classifier import CATEGORIES, CATEGORY_LABELS, TOPICS
 from resources.lib.config import load_config
-from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates, broadcast_stream_matches_event
+from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates, broadcast_matches_event, broadcast_stream_matches_event
 from resources.lib.threecat_live import fetch_esport3_stream
 from resources.lib.quality_checker import check_stream
-from resources.lib.broadcast_schedule import fetch_spanish_broadcasts
+from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, retain_future_broadcasts
 from resources.lib.m3u_writer import write_m3u
 from resources.lib.national_tv import fetch_spanish_national_channels, fetch_spanish_radio_channels
 from resources.lib.qr_helper import generate_qr_png
@@ -716,6 +716,14 @@ def show_match_schedule(team_only=False):
             broadcasts = []
             log("No se pudo consultar la asociación de emisiones españolas: {}".format(exc), xbmc.LOGWARNING)
 
+        scheduled_cache = os.path.join(
+            os.path.dirname(config["channel_db_path"]),
+            "scheduled_broadcasts.json",
+        )
+        scheduled_broadcasts = retain_future_broadcasts(
+            broadcasts, cache_path=scheduled_cache
+        )
+
         esport3_matches = []
         for broadcast in broadcasts:
             channel_names = broadcast.get("channels") or []
@@ -752,12 +760,23 @@ def show_match_schedule(team_only=False):
             sources = matching_stream_candidates(match, candidates)
             if sources:
                 grouped.append((match, sources))
+
+        playable_ids = {str(match.get("id") or "") for match, _sources in grouped}
+        scheduled_rows = []
+        for broadcast in scheduled_broadcasts:
+            match = next(
+                (event for event in matches if broadcast_matches_event(broadcast, event)),
+                None,
+            )
+            if not match or str(match.get("id") or "") in playable_ids:
+                continue
+            scheduled_rows.append((match, broadcast))
     finally:
         progress.close()
 
     xbmcplugin.setContent(HANDLE, "videos")
-    if not grouped:
-        notify("No hay partidos con una dirección de vídeo reproducible disponible.")
+    if not grouped and not scheduled_rows:
+        notify("No hay partidos con emisiones reproducibles ni retransmisiones futuras anunciadas.")
         xbmcplugin.endOfDirectory(HANDLE)
         return
 
@@ -803,6 +822,27 @@ def show_match_schedule(team_only=False):
                 item,
                 isFolder=False,
             )
+
+    for match, broadcast in scheduled_rows[:100]:
+        channels = " · ".join(broadcast.get("channels") or []) or "Canal anunciado"
+        label = "PROGRAMADA · {} · {} — {} · {} · Pendiente de inicio".format(
+            match.get("kickoff_local") or broadcast.get("kickoff_local") or "Próximamente",
+            match.get("home_team") or "Local",
+            match.get("away_team") or "Visitante",
+            channels,
+        )
+        item = xbmcgui.ListItem(label=label)
+        item.setInfo("video", {
+            "title": "{} — {}".format(match.get("home_team") or "", match.get("away_team") or ""),
+            "plot": "Retransmisión anunciada para una hora futura. La ausencia actual de una dirección de vídeo no la descarta. MatchFinder comprobará la emisión al llegar la hora de inicio. Canales anunciados: {}".format(channels),
+            "mediatype": "video",
+        })
+        xbmcplugin.addDirectoryItem(
+            HANDLE,
+            action_url("broadcast_info", match_id=broadcast.get("id")),
+            item,
+            isFolder=False,
+        )
 
     xbmcplugin.endOfDirectory(HANDLE)
 
@@ -890,7 +930,14 @@ def show_spanish_broadcast_info(match_id):
             cache_path=cache_path,
             timeout=config.get("timeout", 10),
         )
+        scheduled_cache = os.path.join(
+            os.path.dirname(config["channel_db_path"]),
+            "scheduled_broadcasts.json",
+        )
+        retained = retain_future_broadcasts(matches, cache_path=scheduled_cache)
         match = next((row for row in matches if row.get("id") == str(match_id)), None)
+        if not match:
+            match = next((row for row in retained if row.get("id") == str(match_id)), None)
     except Exception as exc:
         log("No se pudo recuperar el detalle de la emisión: {}".format(exc), xbmc.LOGERROR)
         notify("No se pudo recuperar el detalle de la emisión.", icon=xbmcgui.NOTIFICATION_WARNING)
