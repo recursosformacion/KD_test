@@ -1,4 +1,4 @@
-# Arquitectura MatchFinder 0.10.9
+# Arquitectura MatchFinder 0.10.10
 
 Addon Kodi Python 3 con catálogo SQLite en el perfil privado.
 
@@ -22,7 +22,7 @@ El club seguido se guarda en Ajustes (`football_club`) y usa `FC Barcelona` como
 - `resources/lib/m3u_writer.py`: escritura de listas M3U.
 - `resources/lib/storage/channel_repository.py`: persistencia SQLite de catálogo y candidatos.
 
-Los módulos `telegram_client.py`, `link_extractor.py` y `scanner.py` permanecen como herramientas heredadas de exploración del catálogo general; no forman parte del flujo principal de Fútbol ni se usan para asociar un partido a Esport3.
+Los módulos `telegram_client.py`, `link_extractor.py` y `scanner.py` permanecen como herramientas heredadas de exploración del catálogo general. Sus candidatos genéricos —incluidos los de Telegram— no se consultan en la vista Fútbol ni se usan para asociar partidos. La vista Fútbol solo incorpora proveedores que aporten una asociación estructurada entre evento y emisión.
 
 ## Separación de listas
 
@@ -37,6 +37,7 @@ El ajuste anterior `m3u_path` se conserva como selector de carpeta compatible: s
 
 - ESPN proporciona los partidos, equipos, competición, hora y estado.
 - TVEvents aporta una referencia de programación y canales; no se trata como dirección multimedia.
+- Los candidatos guardados por el explorador genérico no se incorporan a la lista de fuentes de Fútbol.
 - Esport3 se resuelve por la API pública de medios de CCMA.
 - La asociación de una señal lineal exige coincidencia de ambos equipos, estado `live` en TVEvents, estado `in` en ESPN y diferencia máxima de cuatro horas entre horas de inicio.
 - La URL HLS se comprueba técnicamente antes de ofrecerla y se revalida al reproducir.
