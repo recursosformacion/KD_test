@@ -19,7 +19,7 @@ from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream
 from resources.lib.threecat_live import fetch_esport3_stream
 from resources.lib.quality_checker import check_stream
 from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, retain_future_broadcasts
-from resources.lib.sports_channel_catalog import fetch_sports_channels, channel_names_match
+from resources.lib.sports_channel_catalog import fetch_sports_channels, channel_names_match, is_official_broadcaster_url
 from resources.lib.m3u_writer import write_m3u
 from resources.lib.national_tv import fetch_spanish_national_channels, fetch_spanish_radio_channels
 from resources.lib.qr_helper import generate_qr_png
@@ -787,6 +787,7 @@ def show_match_schedule(team_only=False):
                 matches_for_channel = [
                     row for row in sports_channels
                     if channel_names_match(announced_channel, row.get("name"))
+                    and is_official_broadcaster_url(row.get("url"))
                 ]
                 for channel in matches_for_channel[:3]:
                     url = str(channel.get("url") or "").strip()
