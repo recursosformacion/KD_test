@@ -14,6 +14,8 @@ from urllib.request import Request, urlopen
 API_URL = "https://tvevents.org/api/v1/matches?sport=soccer&limit=250"
 CACHE_TTL_SECONDS = 60
 STALE_CACHE_TTL_SECONDS = 900
+# Keep a just-started announcement briefly while the broadcaster activates its feed.
+POST_KICKOFF_GRACE_SECONDS = 600
 
 
 def _normalise(value):
@@ -182,16 +184,18 @@ def _parse_utc(value):
     return parsed.astimezone(timezone.utc)
 
 
-def retain_future_broadcasts(current, cache_path=None, now=None):
-    """Persist announced broadcasts until their kickoff has passed.
+def retain_future_broadcasts(current, cache_path=None, now=None, grace_seconds=POST_KICKOFF_GRACE_SECONDS):
+    """Persist announced broadcasts until kickoff, then briefly await feed activation.
 
-    Media availability is deliberately irrelevant before kickoff: an announced
-    future event remains scheduled even when no playable URL exists yet.
+    Before kickoff, the event remains scheduled regardless of media availability.
+    During the short post-kickoff grace period it remains visible as checking;
+    after that it expires unless a current feed refreshes the announcement.
     """
     now_utc = now or datetime.now(timezone.utc)
     if now_utc.tzinfo is None:
         now_utc = now_utc.replace(tzinfo=timezone.utc)
     now_utc = now_utc.astimezone(timezone.utc)
+    grace_seconds = max(0, int(grace_seconds))
 
     retained = {}
     if cache_path and os.path.isfile(cache_path):
@@ -217,23 +221,29 @@ def retain_future_broadcasts(current, cache_path=None, now=None):
         ))
         retained[key] = dict(row)
 
-    future = []
+    active = []
     for row in retained.values():
         try:
             kickoff = _parse_utc(row.get("kickoff_utc"))
         except (TypeError, ValueError):
             kickoff = None
-        # Keep the event at its exact start instant; expire only afterwards.
-        if kickoff is not None and now_utc <= kickoff:
-            future.append(row)
+        if kickoff is None:
+            continue
+        seconds_from_kickoff = (now_utc - kickoff).total_seconds()
+        if seconds_from_kickoff <= grace_seconds:
+            item = dict(row)
+            item["schedule_state"] = (
+                "scheduled" if seconds_from_kickoff < 0 else "awaiting_stream"
+            )
+            active.append(item)
 
-    future.sort(key=lambda row: _parse_utc(row.get("kickoff_utc")) or now_utc)
+    active.sort(key=lambda row: _parse_utc(row.get("kickoff_utc")) or now_utc)
     if cache_path:
         directory = os.path.dirname(cache_path)
         if directory and not os.path.isdir(directory):
             os.makedirs(directory)
         temporary = cache_path + ".tmp"
         with open(temporary, "w", encoding="utf-8") as handle:
-            json.dump(future, handle, ensure_ascii=False)
+            json.dump(active, handle, ensure_ascii=False)
         os.replace(temporary, cache_path)
-    return future
+    return active
