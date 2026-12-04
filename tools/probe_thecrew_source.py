@@ -1,6 +1,7 @@
 import io
 import json
 import re
+import tokenize
 import urllib.request
 import zipfile
 
@@ -72,10 +73,28 @@ def analyze(label, zf):
             end = min(ends) if ends else len(text)
             cdn_body = text[start:end]
             break
+    try:
+        cdn_tokens = [
+            token.string for token in tokenize.generate_tokens(io.StringIO(cdn_body).readline)
+            if token.type == tokenize.NAME
+        ]
+    except Exception:
+        cdn_tokens = []
+    cdn_identifiers = sorted(set(cdn_tokens))
     cdn_integrity = any(
-        term in cdn_body.casefold()
-        for term in ("sha256", "sha-256", "md5", "verify_signature", "ed25519", "hmac")
+        term in cdn_identifiers
+        for term in ("sha256", "sha256sum", "md5", "verify_signature", "ed25519", "hmac", "checksum")
     )
+    sport_context = {}
+    for suffix in ("indexers/navigator.py", "indexers/lists.py"):
+        for file_name, text in py_text.items():
+            if file_name.endswith(suffix):
+                hits = []
+                for line_number, line in enumerate(text.splitlines(), 1):
+                    if re.search(r"sport", line, re.I):
+                        safe_line = re.sub(r"""(["'])(?:\\\\.|(?!\\1).)*?\\1""", "'[literal]'", line.strip())
+                        hits.append({"line": line_number, "text": safe_line[:240]})
+                sport_context[suffix] = hits[:30]
     return {
         "package": label,
         "zip_entries": len(names),
@@ -97,6 +116,8 @@ def analyze(label, zf):
         "sports_word_count": len(re.findall(r"sport", all_text, re.I)),
         "cdnImport_call_count": all_text.count("cdnImport"),
         "cdnImport_integrity_check_in_function": cdn_integrity,
+        "cdnImport_identifiers": cdn_identifiers[:80],
+        "sport_context": sport_context,
         "keyword_files": keyword_files[:80],
     }
 
