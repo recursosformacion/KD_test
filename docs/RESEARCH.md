@@ -13,11 +13,14 @@ La entrada **INVESTIGACIÓN LaLiga** es un espacio documental independiente para
 
 ## Funciones
 
-1. **Partidos de LaLiga EA Sports**: consulta el calendario y permite seleccionar un encuentro para registrar una comprobación.
-2. **Servicios identificados**: catálogo de nombre público, dominio, tipo de servicio, estado documental, autorización y referencia pública.
-3. **Registrar un servicio**: alta manual y actualización idempotente por dominio.
-4. **Observaciones y evidencias**: registra país, vía de acceso, necesidad de registro/pago, uso de VPN, resultado observado, duración, autorización, referencia pública y notas.
-5. **Exportar expediente**: genera `research-export.json` con servicios y observaciones para análisis externo.
+1. **Casos documentados**: muestra expedientes iniciales basados en comunicados públicos de LaLiga y del Ministerio del Interior: DuckVision, DazcFutbolios, RBTV77, IPTVStack, RapidIPTV, KRATOS 2 y una operación internacional de IPTV de noviembre de 2026. Cada ficha separa hechos comunicados, qué revela sobre la cadena de distribución y límites de la evidencia.
+2. **Partidos de LaLiga EA Sports**: consulta el calendario y permite seleccionar un encuentro para registrar una comprobación.
+3. **Servicios identificados**: catálogo de nombre público, dominio, tipo de servicio, estado documental, autorización y referencia pública.
+4. **Añadir hallazgo manual (opcional)**: alta auxiliar y actualización idempotente por dominio; no es requisito para utilizar los expedientes documentales.
+5. **Observaciones y evidencias**: registra país, vía de acceso, necesidad de registro/pago, uso de VPN, resultado observado, duración, autorización, referencia pública y notas.
+6. **Exportar expediente**: genera `research-export.json` con servicios y observaciones para análisis externo.
+
+Los casos documentados no son servicios operativos ni enlaces de acceso. Se utilizan referencias públicas institucionales. Cuando una nota no publica el dominio o la identidad de los servicios, MatchFinder no inventa esos datos. Los casos históricos no acreditan disponibilidad actual ni reproducción de un partido completo.
 
 ## Estados de comprobación
 
