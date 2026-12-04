@@ -50,7 +50,9 @@ def _team_filter_matches(team_name, team_filter):
     actual = _team_tokens(team_name)
     if wanted == {"barca"}:
         wanted = {"barcelona"}
-    if actual == {"barca"}:
+    if "barcelona" in actual:
+        actual.discard("barca")
+    elif actual == {"barca"}:
         actual = {"barcelona"}
     return bool(wanted and actual and wanted == actual)
 
