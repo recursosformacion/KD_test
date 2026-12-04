@@ -712,6 +712,7 @@ def show_match_schedule(team_only=False):
                 cache_path=broadcast_cache,
                 timeout=config.get("timeout", 10),
                 team_filter=team_filter,
+                include_all_channels=True,
             )
         except Exception as exc:
             broadcasts = []
