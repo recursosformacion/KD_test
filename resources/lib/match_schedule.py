@@ -129,10 +129,20 @@ def _team_match_terms(team_name):
     return {word for word in words if len(word) >= 3}
 
 
+def _canonical_team_filter_tokens(value):
+    words = _normalise_words(value)
+    words.difference_update(("fc", "cf", "ac", "club"))
+    if "barcelona" in words:
+        words.discard("barca")
+    elif words == {"barca"}:
+        words = {"barcelona"}
+    return words
+
+
 def team_name_matches_filter(team_name, team_filter):
     """Match a club identity, not another team sharing one city token."""
-    wanted = _team_match_terms(team_filter)
-    actual = _team_match_terms(team_name)
+    wanted = _canonical_team_filter_tokens(team_filter)
+    actual = _canonical_team_filter_tokens(team_name)
     return bool(wanted and actual and wanted == actual)
 
 
