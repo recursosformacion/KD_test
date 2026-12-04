@@ -82,3 +82,32 @@ def resolve_video_url(base_url, source_url, timeout=10, api_password=""):
         raise EasyProxyError(payload.get("error") or payload.get("message") or "EasyProxy no encontró una dirección reproducible.")
     _validate_http_url(target, "La dirección devuelta por EasyProxy")
     return target
+
+def check_resolved_stream(base_url, target_url, timeout=10):
+    """Check that the configured EasyProxy instance serves an HLS manifest."""
+    base = _validate_http_url(base_url, "El servidor EasyProxy")
+    target = _validate_http_url(target_url, "La reproducción resuelta")
+    if target.hostname != base.hostname or target.port != base.port:
+        raise EasyProxyError("La dirección de reproducción no pertenece al EasyProxy configurado.")
+    request = Request(target_url, headers={
+        "Accept": "application/vnd.apple.mpegurl, application/x-mpegURL, */*",
+        "Range": "bytes=0-65535",
+        "User-Agent": "MatchFinder-Kodi/1.0",
+    })
+    try:
+        response = build_opener().open(request, timeout=max(3, int(timeout or 10)))
+    except (HTTPError, URLError, OSError) as exc:
+        raise EasyProxyError("EasyProxy no entrega el manifiesto: {}".format(exc))
+    try:
+        final_url = response.geturl()
+        final = _validate_http_url(final_url, "La respuesta de EasyProxy")
+        if final.hostname != base.hostname or final.port != base.port:
+            raise EasyProxyError("EasyProxy redirigió fuera del servidor configurado.")
+        content_type = response.headers.get("Content-Type", "").lower().split(";", 1)[0].strip()
+        body = response.read(65536)
+    finally:
+        response.close()
+    if not (body.lstrip().startswith(b"#EXTM3U") or
+            content_type in ("application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl")):
+        raise EasyProxyError("La respuesta de EasyProxy no es una lista HLS reproducible.")
+    return {"ok": True, "availability": "hls", "url": target_url}

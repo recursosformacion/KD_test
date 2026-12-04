@@ -15,7 +15,7 @@ import xbmcplugin
 from resources.lib.catalog_sources import CatalogRegistry
 from resources.lib.classifier import CATEGORIES, CATEGORY_LABELS, TOPICS
 from resources.lib.config import load_config
-from resources.lib.easyproxy import EasyProxyError, resolve_video_url
+from resources.lib.easyproxy import EasyProxyError, resolve_video_url, check_resolved_stream
 from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates, matching_unverified_candidates, broadcast_matches_event, broadcast_stream_matches_event
 from resources.lib.threecat_live import fetch_esport3_stream
 from resources.lib.quality_checker import check_stream
@@ -377,7 +377,22 @@ def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy
             xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
             return
 
-    result = check_stream(playback_input, timeout=config.get("timeout", 10))
+    if use_easyproxy:
+        try:
+            result = check_resolved_stream(
+                config.get("easyproxy_url", ""),
+                playback_input,
+                timeout=config.get("timeout", 10),
+            )
+        except EasyProxyError as exc:
+            result = {
+                "ok": False,
+                "availability": "unavailable",
+                "url": playback_input,
+                "error": str(exc),
+            }
+    else:
+        result = check_stream(playback_input, timeout=config.get("timeout", 10))
     if not result.get("ok") or result.get("availability") not in ("hls", "direct_stream"):
         try:
             repo = repository()
@@ -399,7 +414,7 @@ def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy
         return
 
     playable_url = result.get("url") or playback_input
-    if source_channel != "3Cat Esport3":
+    if source_channel != "3Cat Esport3" and not use_easyproxy:
         try:
             repository().upsert_stream_candidate(
                 url,

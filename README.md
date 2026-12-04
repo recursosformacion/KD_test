@@ -57,3 +57,11 @@ python -m compileall -q addon.py service.py resources tests
 
 - [Cómo descubre fuentes deportivas The Crew](docs/RESEARCH_THE_CREW.md).
 - [Fuentes oficiales de emisoras y plataformas deportivas](docs/RESEARCH_OFFICIAL_BROADCASTERS.md).
+
+## EasyProxy en Fútbol (0.10.20)
+
+Las fuentes candidatas de terceros se muestran como **NO VERIFICADA** y no se sondean antes de aparecer. Al seleccionarlas, MatchFinder consulta el EasyProxy configurado en Ajustes → EasyProxy mediante `/extractor/video?url=...&redirect_stream=true`, comprueba que el servicio devuelve un manifiesto HLS y entrega esa URL a Kodi.
+
+Configura en Kodi la URL base del EasyProxy que se ejecuta en el PC, por ejemplo `http://192.168.1.100:7860`. Usa la IP LAN real del PC, no `localhost` cuando Kodi se ejecute en una Raspberry. Si EasyProxy tiene contraseña API, introdúcela en el ajuste correspondiente. MatchFinder no inicia EasyProxy ni modifica sus opciones de red.
+
+La resolución se hace solo al seleccionar una candidata. Un error de conexión con EasyProxy no elimina el candidato; una respuesta que no contiene un manifiesto HLS reproducible sí se descarta.
