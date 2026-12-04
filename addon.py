@@ -15,7 +15,8 @@ import xbmcplugin
 from resources.lib.catalog_sources import CatalogRegistry
 from resources.lib.classifier import CATEGORIES, CATEGORY_LABELS, TOPICS
 from resources.lib.config import load_config
-from resources.lib.match_schedule import fetch_upcoming_matches, source_matches_event
+from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates
+from resources.lib.quality_checker import check_stream
 from resources.lib.broadcast_schedule import fetch_spanish_broadcasts
 from resources.lib.m3u_writer import write_m3u
 from resources.lib.national_tv import fetch_spanish_national_channels, fetch_spanish_radio_channels
@@ -348,17 +349,57 @@ def play_channel(identifier):
 
 
 
-def play_stream_candidate(url, title="Partido"):
-    """Resolve a verified football candidate; Kodi opens the player in fullscreen."""
+def play_stream_candidate(url, title="Partido", source_channel=""):
+    """Recheck the direct media URL immediately before starting Kodi playback."""
     if not url or not url.lower().startswith(("http://", "https://")):
-        notify("La fuente no tiene una dirección reproducible.", icon=xbmcgui.NOTIFICATION_WARNING)
+        notify("La fuente no tiene una dirección de vídeo válida.", icon=xbmcgui.NOTIFICATION_WARNING)
         xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
         return
-    item = xbmcgui.ListItem(path=url)
+
+    result = check_stream(url, timeout=load_config(ADDON).get("timeout", 10))
+    if not result.get("ok") or result.get("availability") not in ("hls", "direct_stream"):
+        try:
+            repository().upsert_stream_candidate(
+                url,
+                title=title,
+                source_channel=source_channel,
+                category="FUTBOL",
+                availability=result.get("availability") or "unavailable",
+                error=result.get("error") or "La comprobación previa a la reproducción ha fallado.",
+            )
+        except Exception as exc:
+            log("No se pudo actualizar el estado de la fuente {}: {}".format(url, exc), xbmc.LOGWARNING)
+        notify("La fuente ya no entrega vídeo reproducible. Se ha descartado.", icon=xbmcgui.NOTIFICATION_WARNING)
+        xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+        xbmc.executebuiltin("Container.Refresh")
+        return
+
+    playable_url = result.get("url") or url
+    try:
+        repository().upsert_stream_candidate(
+            url,
+            title=title,
+            source_channel=source_channel,
+            category="FUTBOL",
+            availability=result["availability"],
+            error="",
+        )
+    except Exception as exc:
+        log("No se pudo actualizar la comprobación de {}: {}".format(url, exc), xbmc.LOGWARNING)
+
+    item = xbmcgui.ListItem(path=playable_url)
     item.setLabel(title)
     item.setInfo("video", {"title": title, "mediatype": "video"})
     item.setProperty("IsPlayable", "true")
     xbmcplugin.setResolvedUrl(HANDLE, True, item)
+
+
+def show_candidate_url(url, title="Fuente de vídeo"):
+    """Display the exact direct media address associated with a playable item."""
+    if not url:
+        notify("Esta fuente no tiene una dirección de vídeo.", icon=xbmcgui.NOTIFICATION_WARNING)
+        return
+    xbmcgui.Dialog().ok(title, url)
 
 
 def toggle_favorite(identifier):
@@ -647,7 +688,7 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
 
 
 def show_match_schedule(team_only=False):
-    """Show only matches with a verified playable source; selecting one plays it."""
+    """Show every match/source pair whose direct media stream passed verification."""
     config = load_config(ADDON)
     club = config.get("football_club") or "FC Barcelona"
     team_filter = club.replace("FC ", "").strip() if team_only else ""
@@ -659,64 +700,62 @@ def show_match_schedule(team_only=False):
         candidates = repository().list_stream_candidates(
             category="FUTBOL", status="active", limit=2000
         )
-        operational = [
-            item for item in candidates
-            if item.get("availability") in ("hls", "direct_stream")
-            and item.get("url", "").lower().startswith(("http://", "https://"))
-        ]
         grouped = []
         for match in matches:
-            sources = [
-                item for item in operational
-                if source_matches_event(item, match)
-            ]
+            sources = matching_stream_candidates(match, candidates)
             if sources:
-                # A match is listed only when at least one source passed verification.
-                # Prefer HLS, then stable alphabetical ordering for deterministic choice.
-                sources.sort(key=lambda item: (
-                    0 if item.get("availability") == "hls" else 1,
-                    (item.get("title") or "").casefold(),
-                    item.get("url") or "",
-                ))
-                grouped.append((match, sources[0]))
+                grouped.append((match, sources))
     finally:
         progress.close()
 
     xbmcplugin.setContent(HANDLE, "videos")
     if not grouped:
-        notify("No hay partidos con una emisión reproducible disponible.")
+        notify("No hay partidos con una dirección de vídeo reproducible disponible.")
         xbmcplugin.endOfDirectory(HANDLE)
         return
 
-    for match, source in grouped[:100]:
+    for match, sources in grouped[:100]:
         when = "EN DIRECTO" if match.get("state") == "in" else (match.get("kickoff_local") or "Próximo")
         match_label = "{} · {} — {}".format(
             when,
             match.get("league") or "Fútbol",
             match.get("name") or "Partido",
         )
-        item = xbmcgui.ListItem(label=match_label)
-        item.setInfo("video", {
-            "title": match.get("name") or "Partido",
-            "plot": "{} vs {}\n{}\n{}".format(
-                match.get("home_team") or "",
-                match.get("away_team") or "",
-                match.get("kickoff_local") or "",
-                match.get("status_detail") or "Programado",
-            ),
-            "mediatype": "video",
-        })
-        item.setProperty("IsPlayable", "true")
-        xbmcplugin.addDirectoryItem(
-            HANDLE,
-            action_url(
-                "play_candidate",
-                url=source["url"],
-                title=match.get("name") or source.get("title") or "Partido",
-            ),
-            item,
-            isFolder=False,
-        )
+        for source in sources:
+            source_label = source.get("title") or source.get("source_channel") or "Fuente directa"
+            item = xbmcgui.ListItem(label="{} · {}".format(match_label, source_label))
+            item.setInfo("video", {
+                "title": "{} — {}".format(match.get("name") or "Partido", source_label),
+                "plot": "{} vs {}\\n{}\\nFuente: {}\\nDirección de vídeo comprobada:\\n{}".format(
+                    match.get("home_team") or "",
+                    match.get("away_team") or "",
+                    match.get("kickoff_local") or "",
+                    source.get("source_channel") or source_label,
+                    source.get("url") or "",
+                ),
+                "mediatype": "video",
+            })
+            item.setProperty("IsPlayable", "true")
+            item.addContextMenuItems([
+                ("Mostrar dirección de vídeo", "RunPlugin({})".format(
+                    action_url(
+                        "show_candidate_url",
+                        url=source.get("url", ""),
+                        title=source_label,
+                    )
+                )),
+            ])
+            xbmcplugin.addDirectoryItem(
+                HANDLE,
+                action_url(
+                    "play_candidate",
+                    url=source.get("url", ""),
+                    title=match.get("name") or source_label,
+                    source=source.get("source_channel", ""),
+                ),
+                item,
+                isFolder=False,
+            )
 
     xbmcplugin.endOfDirectory(HANDLE)
 
@@ -1215,7 +1254,9 @@ def run():
     elif action == "play":
         play_channel(params.get("identifier", ""))
     elif action == "play_candidate":
-        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"))
+        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""))
+    elif action == "show_candidate_url":
+        show_candidate_url(params.get("url", ""), params.get("title", "Fuente de vídeo"))
     elif action == "toggle_fav":
         toggle_favorite(params.get("identifier", ""))
     elif action == "change_cat":
