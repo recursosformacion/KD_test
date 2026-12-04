@@ -11,6 +11,7 @@ on:
       - "resources/**"
       - "docs/INSTALL.md"
       - "docs/RESEARCH.md"
+      - "docs/RESEARCH_FINDINGS.md"
       - ".github/workflows/package.yml"
 
 jobs:
