@@ -5,6 +5,7 @@ from resources.lib.sports_channel_catalog import (
     channel_names_match,
     parse_sports_playlist,
     is_official_broadcaster_url,
+    is_http_media_candidate_url,
 )
 
 
@@ -38,12 +39,16 @@ plugin://plugin.video.example/play
         self.assertFalse(channel_names_match("Sport", "Sports Network"))
 
 
-    def test_only_https_broadcaster_domains_are_eligible_for_auto_playback(self):
-        self.assertTrue(is_official_broadcaster_url("https://directes-tv-int.ccma.cat/live.m3u8"))
-        self.assertTrue(is_official_broadcaster_url("https://www.rtve.es/live/teledeporte.m3u8"))
-        self.assertFalse(is_official_broadcaster_url("http://rtve.es/live.m3u8"))
-        self.assertFalse(is_official_broadcaster_url("https://unrelated.example/live.m3u8"))
-        self.assertFalse(is_official_broadcaster_url("https://rtve.es.attacker.example/live.m3u8"))
+    def test_candidate_url_validation_does_not_infer_rights_from_domain(self):
+        self.assertTrue(is_http_media_candidate_url("https://directes-tv-int.ccma.cat/live.m3u8"))
+        self.assertTrue(is_http_media_candidate_url("http://cdn.example/live.m3u8"))
+        self.assertTrue(is_http_media_candidate_url("https://unrelated.example/live.m3u8"))
+        self.assertFalse(is_http_media_candidate_url("plugin://plugin.video.example/play"))
+        self.assertFalse(is_http_media_candidate_url("file:///etc/passwd"))
+        self.assertFalse(is_http_media_candidate_url("https://user:pass@example.com/live.m3u8"))
+
+    def test_legacy_official_name_is_only_a_transport_compatibility_alias(self):
+        self.assertTrue(is_official_broadcaster_url("https://unrelated.example/live.m3u8"))
 
 if __name__ == "__main__":
     unittest.main()
