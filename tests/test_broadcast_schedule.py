@@ -112,9 +112,17 @@ class BroadcastScheduleTests(unittest.TestCase):
             before = datetime(2026, 12, 4, 19, 59, tzinfo=timezone.utc)
             at_start = datetime(2026, 12, 4, 20, 0, tzinfo=timezone.utc)
             after = datetime(2026, 12, 4, 20, 1, tzinfo=timezone.utc)
+            after_grace = datetime(2026, 12, 4, 20, 11, tzinfo=timezone.utc)
             self.assertEqual(len(broadcasts.retain_future_broadcasts(announced, cache_path, before)), 1)
-            self.assertEqual(len(broadcasts.retain_future_broadcasts([], cache_path, at_start)), 1)
-            self.assertEqual(broadcasts.retain_future_broadcasts([], cache_path, after), [])
+            self.assertEqual(
+                broadcasts.retain_future_broadcasts([], cache_path, at_start)[0]["schedule_state"],
+                "awaiting_stream",
+            )
+            self.assertEqual(
+                broadcasts.retain_future_broadcasts([], cache_path, after)[0]["schedule_state"],
+                "awaiting_stream",
+            )
+            self.assertEqual(broadcasts.retain_future_broadcasts([], cache_path, after_grace), [])
 
     def test_future_announcement_does_not_need_a_playable_url(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -132,6 +140,7 @@ class BroadcastScheduleTests(unittest.TestCase):
                 datetime(2026, 12, 4, 18, 0, tzinfo=timezone.utc),
             )
             self.assertEqual(result[0]["id"], "future-2")
+            self.assertEqual(result[0]["schedule_state"], "scheduled")
             self.assertNotIn("url", result[0])
 
 if __name__ == "__main__":
