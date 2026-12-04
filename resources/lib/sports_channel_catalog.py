@@ -30,11 +30,7 @@ def channel_names_match(schedule_name, catalogue_name):
     right = _normalise_name(catalogue_name)
     if not left or not right:
         return False
-    if left == right:
-        return True
-    left_words, right_words = set(left.split()), set(right.split())
-    smaller, larger = (left_words, right_words) if len(left_words) <= len(right_words) else (right_words, left_words)
-    return len(smaller) >= 2 and smaller.issubset(larger)
+    return left == right
 
 
 def parse_sports_playlist(text):
