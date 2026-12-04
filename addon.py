@@ -722,9 +722,9 @@ def show_match_schedule(team_only=False):
             os.path.dirname(config["channel_db_path"]),
             "scheduled_broadcasts.json",
         )
-        scheduled_broadcasts = retain_future_broadcasts(
-            broadcasts, cache_path=scheduled_cache
-        )
+        # Persist future announcements for rechecking at kickoff.
+        # The schedule is not a playable item and is deliberately not listed here.
+        retain_future_broadcasts(broadcasts, cache_path=scheduled_cache)
 
         esport3_matches = []
         for broadcast in broadcasts:
@@ -884,39 +884,12 @@ def show_match_schedule(team_only=False):
             if sources:
                 grouped.append((match, sources))
 
-        playable_ids = {str(match.get("id") or "") for match, _sources in grouped}
-        scheduled_rows = []
-        for broadcast in scheduled_broadcasts:
-            match = next(
-                (event for event in matches if broadcast_matches_event(broadcast, event)),
-                None,
-            )
-            # Keep the TV schedule independently of the scoreboard provider:
-            # a valid broadcast announcement must not disappear just because
-            # ESPN has not published that fixture (or its league is not indexed).
-            if not match:
-                match = {
-                    "id": str(broadcast.get("id") or ""),
-                    "name": "{} - {}".format(
-                        broadcast.get("home_team") or "",
-                        broadcast.get("away_team") or "",
-                    ).strip(" -"),
-                    "home_team": broadcast.get("home_team") or "",
-                    "away_team": broadcast.get("away_team") or "",
-                    "league": broadcast.get("league") or "Fútbol",
-                    "kickoff_utc": broadcast.get("kickoff_utc") or "",
-                    "kickoff_local": broadcast.get("kickoff_local") or "",
-                    "state": "in" if broadcast.get("schedule_state") == "awaiting_stream" else "pre",
-                }
-            if str(match.get("id") or "") in playable_ids:
-                continue
-            scheduled_rows.append((match, broadcast))
     finally:
         progress.close()
 
     xbmcplugin.setContent(HANDLE, "videos")
-    if not grouped and not scheduled_rows:
-        notify("No hay partidos con emisiones reproducibles ni retransmisiones futuras anunciadas.")
+    if not grouped:
+        notify("No hay partidos con una emisión de vídeo comprobada ahora mismo.")
         xbmcplugin.endOfDirectory(HANDLE)
         return
 
@@ -962,36 +935,6 @@ def show_match_schedule(team_only=False):
                 item,
                 isFolder=False,
             )
-
-    for match, broadcast in scheduled_rows[:100]:
-        channels = " · ".join(broadcast.get("channels") or []) or "Canal anunciado"
-        schedule_state = broadcast.get("schedule_state") or "scheduled"
-        state_label = "COMPROBANDO EMISIÓN" if schedule_state == "awaiting_stream" else "PROGRAMADA"
-        detail_label = (
-            "Esperando activación de la señal tras el inicio"
-            if schedule_state == "awaiting_stream"
-            else "Pendiente de inicio"
-        )
-        label = "{} · {} · {} — {} · {} · {}".format(
-            state_label,
-            match.get("kickoff_local") or broadcast.get("kickoff_local") or "Próximamente",
-            match.get("home_team") or "Local",
-            match.get("away_team") or "Visitante",
-            channels,
-            detail_label,
-        )
-        item = xbmcgui.ListItem(label=label)
-        item.setInfo("video", {
-            "title": "{} — {}".format(match.get("home_team") or "", match.get("away_team") or ""),
-            "plot": "{}. La ausencia actual de una dirección de vídeo no la descarta. MatchFinder mantiene el anuncio durante una breve ventana de activación y vuelve a comprobar las fuentes. Canales anunciados: {}".format(detail_label, channels),
-            "mediatype": "video",
-        })
-        xbmcplugin.addDirectoryItem(
-            HANDLE,
-            action_url("broadcast_info", match_id=broadcast.get("id")),
-            item,
-            isFolder=False,
-        )
 
     xbmcplugin.endOfDirectory(HANDLE)
 
