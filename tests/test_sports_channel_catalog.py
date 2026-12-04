@@ -15,6 +15,8 @@ https://cdn.example/laliga.m3u8
 #EXTINF:-1,Canal con cabeceras
 #EXTVLCOPT:http-user-agent=Kodi
 https://cdn.example/headers.m3u8
+#EXTINF:-1 http-user-agent="Kodi",Cabeceras en atributos
+https://cdn.example/headers-attribute.m3u8
 #EXTINF:-1,Entrada plugin
 plugin://plugin.video.example/play
 """
@@ -26,6 +28,7 @@ plugin://plugin.video.example/play
     def test_channel_matching_ignores_quality_and_country_suffix(self):
         self.assertTrue(channel_names_match("M+ LaLiga (Esp)", "M+ LaLiga (1080p)"))
         self.assertTrue(channel_names_match("3Cat Esport3", "Esport3 720p"))
+        self.assertTrue(channel_names_match("Eurosport 1 (Esp)", "Eurosport 1 Spain (576p)"))
         self.assertFalse(channel_names_match("Sky Sports", "Sky Sports News"))
         self.assertFalse(channel_names_match("Sport", "Sport TV"))
 
