@@ -15,6 +15,7 @@ API_URL = "https://tvevents.org/api/v1/matches?sport=soccer&limit=250"
 CACHE_TTL_SECONDS = 60
 STALE_CACHE_TTL_SECONDS = 900
 # Keep a just-started announcement briefly while the broadcaster activates its feed.
+PRE_KICKOFF_CHECK_SECONDS = 900
 POST_KICKOFF_GRACE_SECONDS = 600
 
 
@@ -196,9 +197,9 @@ def _parse_utc(value):
 def retain_future_broadcasts(current, cache_path=None, now=None, grace_seconds=POST_KICKOFF_GRACE_SECONDS):
     """Persist announced broadcasts until kickoff, then briefly await feed activation.
 
-    Before kickoff, the event remains scheduled regardless of media availability.
-    During the short post-kickoff grace period it remains visible as checking;
-    after that it expires unless a current feed refreshes the announcement.
+    The event remains scheduled until 15 minutes before kickoff.
+    From T-15 minutes it enters the pre-check window; from kickoff it awaits
+    feed activation for a short grace period. No media URL is implied by these states.
     """
     now_utc = now or datetime.now(timezone.utc)
     if now_utc.tzinfo is None:
@@ -241,9 +242,12 @@ def retain_future_broadcasts(current, cache_path=None, now=None, grace_seconds=P
         seconds_from_kickoff = (now_utc - kickoff).total_seconds()
         if seconds_from_kickoff <= grace_seconds:
             item = dict(row)
-            item["schedule_state"] = (
-                "scheduled" if seconds_from_kickoff < 0 else "awaiting_stream"
-            )
+            if seconds_from_kickoff < -PRE_KICKOFF_CHECK_SECONDS:
+                item["schedule_state"] = "scheduled"
+            elif seconds_from_kickoff < 0:
+                item["schedule_state"] = "precheck"
+            else:
+                item["schedule_state"] = "awaiting_stream"
             active.append(item)
 
     active.sort(key=lambda row: _parse_utc(row.get("kickoff_utc")) or now_utc)
