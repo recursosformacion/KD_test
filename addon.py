@@ -801,7 +801,7 @@ def show_match_schedule(team_only=False):
                         if (
                             not result.get("ok")
                             or result.get("availability") not in ("hls", "direct_stream")
-                            or not is_official_broadcaster_url(result.get("url") or url)
+                            or not is_http_media_candidate_url(result.get("url") or url)
                         ):
                             continue
                         title = "{} — {}".format(
@@ -837,8 +837,8 @@ def show_match_schedule(team_only=False):
                 category="FUTBOL", status="active", limit=2000
             )
             # Saved candidates may have come from manual or Telegram discovery.
-            # Keep their metadata in the catalogue, but automatic playback here
-            # is limited to feeds served by the broadcaster's own HTTPS domain.
+            # Recheck public HTTP(S) candidates regardless of host; the quality checker
+            # rejects private-network destinations and unsafe redirects.
             playback_candidates = [
                 item for item in saved_candidates
                 if is_http_media_candidate_url(item.get("url"))
@@ -854,7 +854,7 @@ def show_match_schedule(team_only=False):
                         if (
                             not result.get("ok")
                             or result.get("availability") not in ("hls", "direct_stream")
-                            or not is_official_broadcaster_url(result.get("url") or url)
+                            or not is_http_media_candidate_url(result.get("url") or url)
                         ):
                             repo.upsert_stream_candidate(
                                 url,
