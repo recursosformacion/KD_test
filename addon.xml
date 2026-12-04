@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.14" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.15" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.14: amplía agenda, conserva anuncios durante la activación de señal y limita reproducción automática a dominios de emisoras reconocidas.</news>
+    <news>0.10.15: amplía agenda, conserva anuncios al inicio y valida el dominio final de las señales de emisoras reconocidas.</news>
   </extension>
 </addon>
