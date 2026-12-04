@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import unittest
 
-from resources.lib.match_schedule import parse_espn_scoreboard, source_matches_event, matching_stream_candidates, broadcast_matches_event, broadcast_stream_matches_event
+from resources.lib.match_schedule import parse_espn_scoreboard, source_matches_event, matching_stream_candidates, broadcast_matches_event, broadcast_stream_matches_event, team_name_matches_filter
 
 
 class MatchScheduleTests(unittest.TestCase):
@@ -16,6 +16,12 @@ class MatchScheduleTests(unittest.TestCase):
     def test_matches_source_that_names_both_opponents(self):
         candidate = {"title": "Barcelona vs PSG - live stream", "source_channel": "Football"}
         self.assertTrue(source_matches_event(candidate, self.match))
+
+    def test_barcelona_filter_excludes_other_club_with_barcelona_in_its_name(self):
+        self.assertTrue(team_name_matches_filter("FC Barcelona", "Barcelona"))
+        self.assertTrue(team_name_matches_filter("Barça", "FC Barcelona"))
+        self.assertFalse(team_name_matches_filter("Espanyol Barcelona", "Barcelona"))
+        self.assertFalse(team_name_matches_filter("Barcelona B", "Barcelona"))
 
     def test_rejects_generic_sports_source(self):
         candidate = {"title": "Live football HD", "source_channel": "Sports TV"}
