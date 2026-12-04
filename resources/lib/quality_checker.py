@@ -15,6 +15,12 @@ WEB_PLATFORM_HOSTS = (
     "tiktok.com", "kick.com",
 )
 
+NEWS_PRESS_HOSTS = (
+    "mundodeportivo.com", "marca.com", "as.com", "sport.es", "euro-football.ru",
+    "goal.com", "transfermarkt.com", "transfermarkt.es",
+)
+
+
 class UnsafeTarget(Exception):
     pass
 
@@ -22,6 +28,11 @@ class UnsafeTarget(Exception):
 def is_web_platform_url(url):
     host = (urlsplit(url).hostname or "").lower()
     return any(host == domain or host.endswith("." + domain) for domain in WEB_PLATFORM_HOSTS)
+
+
+def is_news_press_url(url):
+    host = (urlsplit(url).hostname or "").lower()
+    return any(host == domain or host.endswith("." + domain) for domain in NEWS_PRESS_HOSTS)
 
 
 def _validate_url(url):
@@ -157,6 +168,10 @@ def check_stream(url, timeout=10):
         "is_hls": False,
         "score": 0,
     }
+    if is_news_press_url(url):
+        result["availability"] = "invalid_html"
+        result["error"] = "Dominio de prensa/noticias deportivas descartado."
+        return result
     try:
         response = _request(url, timeout, "HEAD")
         status = getattr(response, "status", 200)

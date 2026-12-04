@@ -70,6 +70,9 @@ class TelegramSource:
             self.config["api_id"],
             self.config["api_hash"],
             loop=self.loop,
+            connection_retries=2,
+            request_retries=1,
+            timeout=10,
         )
 
         if not self.interactive:
