@@ -15,7 +15,8 @@ import xbmcplugin
 from resources.lib.catalog_sources import CatalogRegistry
 from resources.lib.classifier import CATEGORIES, CATEGORY_LABELS, TOPICS
 from resources.lib.config import load_config
-from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates
+from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates, broadcast_matches_event
+from resources.lib.threecat_live import fetch_esport3_stream
 from resources.lib.quality_checker import check_stream
 from resources.lib.broadcast_schedule import fetch_spanish_broadcasts
 from resources.lib.m3u_writer import write_m3u
@@ -375,17 +376,18 @@ def play_stream_candidate(url, title="Partido", source_channel=""):
         return
 
     playable_url = result.get("url") or url
-    try:
-        repository().upsert_stream_candidate(
-            url,
-            title=title,
-            source_channel=source_channel,
-            category="FUTBOL",
-            availability=result["availability"],
-            error="",
-        )
-    except Exception as exc:
-        log("No se pudo actualizar la comprobación de {}: {}".format(url, exc), xbmc.LOGWARNING)
+    if source_channel != "3Cat Esport3":
+        try:
+            repository().upsert_stream_candidate(
+                url,
+                title=title,
+                source_channel=source_channel,
+                category="FUTBOL",
+                availability=result["availability"],
+                error="",
+            )
+        except Exception as exc:
+            log("No se pudo actualizar la comprobación de {}: {}".format(url, exc), xbmc.LOGWARNING)
 
     item = xbmcgui.ListItem(path=playable_url)
     item.setLabel(title)
@@ -688,7 +690,7 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
 
 
 def show_match_schedule(team_only=False):
-    """Show every match/source pair whose direct media stream passed verification."""
+    """Show every verified match/source pair, including official 3Cat live coverage."""
     config = load_config(ADDON)
     club = config.get("football_club") or "FC Barcelona"
     team_filter = club.replace("FC ", "").strip() if team_only else ""
@@ -700,6 +702,54 @@ def show_match_schedule(team_only=False):
         candidates = repository().list_stream_candidates(
             category="FUTBOL", status="active", limit=2000
         )
+
+        # TVEvents supplies the match-to-broadcaster association; CCMA's own API
+        # supplies the actual Esport3 HLS URL. A channel name alone is never playable.
+        broadcast_cache = os.path.join(
+            os.path.dirname(config["channel_db_path"]),
+            "spanish_broadcasts.json",
+        )
+        try:
+            broadcasts = fetch_spanish_broadcasts(
+                cache_path=broadcast_cache,
+                timeout=config.get("timeout", 10),
+                team_filter=team_filter,
+            )
+        except Exception as exc:
+            broadcasts = []
+            log("No se pudo consultar la asociación de emisiones españolas: {}".format(exc), xbmc.LOGWARNING)
+
+        esport3_matches = []
+        for broadcast in broadcasts:
+            channel_names = broadcast.get("channels") or []
+            if not any("esport3" in str(name).casefold() for name in channel_names):
+                continue
+            match = next(
+                (event for event in matches if broadcast_matches_event(broadcast, event)),
+                None,
+            )
+            if match and match not in esport3_matches:
+                esport3_matches.append(match)
+
+        if esport3_matches:
+            try:
+                live_url = fetch_esport3_stream(timeout=config.get("timeout", 10))
+                checked = check_stream(live_url, timeout=config.get("timeout", 10))
+                if checked.get("ok") and checked.get("availability") == "hls":
+                    for match in esport3_matches:
+                        candidates.append({
+                            "title": "{} — Esport3".format(match.get("name") or "Partido"),
+                            "source_channel": "3Cat Esport3",
+                            "url": checked.get("url") or live_url,
+                            "status": "active",
+                            "availability": "hls",
+                        })
+                else:
+                    log("El HLS oficial de Esport3 no ha superado la comprobación: {}".format(
+                        checked.get("error") or checked.get("availability")), xbmc.LOGWARNING)
+            except Exception as exc:
+                log("No se pudo resolver el directo oficial de Esport3: {}".format(exc), xbmc.LOGWARNING)
+
         grouped = []
         for match in matches:
             sources = matching_stream_candidates(match, candidates)
