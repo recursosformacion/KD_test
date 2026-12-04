@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
+import json
 import unittest
+from unittest import mock
 
+from resources.lib import threecat_live
 from resources.lib.threecat_live import parse_live_media_payload
 
 
@@ -17,6 +20,28 @@ class ThreeCatLiveTests(unittest.TestCase):
             parse_live_media_payload(payload, "INT"),
             "https://directes-tv-int.3catdirectes.cat/live-content/esport3-hls/master.m3u8",
         )
+
+
+    def test_fetch_uses_ccma_geo_and_media_apis(self):
+        geo_response = mock.MagicMock()
+        geo_response.__enter__.return_value.read.return_value = json.dumps({"geo": "INT"}).encode("utf-8")
+        media_response = mock.MagicMock()
+        media_response.__enter__.return_value.read.return_value = json.dumps({
+            "media": [{
+                "geo": "INT",
+                "format": "HLS",
+                "url": "https://directes-tv-int.3catdirectes.cat/live-content/esport3-hls/master.m3u8",
+            }]
+        }).encode("utf-8")
+        with mock.patch.object(
+            threecat_live, "urlopen", side_effect=[geo_response, media_response]
+        ) as request:
+            result = threecat_live.fetch_esport3_stream()
+        self.assertTrue(result.endswith("/master.m3u8"))
+        self.assertEqual(request.call_count, 2)
+        media_request = request.call_args_list[1].args[0]
+        self.assertIn("idint=esport3", media_request.full_url)
+        self.assertIn("desplacament=0", media_request.full_url)
 
     def test_rejects_non_official_hosts(self):
         payload = {"media": [
