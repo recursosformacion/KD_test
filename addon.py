@@ -15,7 +15,7 @@ import xbmcplugin
 from resources.lib.catalog_sources import CatalogRegistry
 from resources.lib.classifier import CATEGORIES, CATEGORY_LABELS, TOPICS
 from resources.lib.config import load_config
-from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates, broadcast_matches_event, broadcast_stream_matches_event
+from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates, matching_unverified_candidates, broadcast_matches_event, broadcast_stream_matches_event
 from resources.lib.threecat_live import fetch_esport3_stream
 from resources.lib.quality_checker import check_stream
 from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, retain_future_broadcasts
@@ -358,14 +358,17 @@ def play_stream_candidate(url, title="Partido", source_channel=""):
     result = check_stream(url, timeout=load_config(ADDON).get("timeout", 10))
     if not result.get("ok") or result.get("availability") not in ("hls", "direct_stream"):
         try:
-            repository().upsert_stream_candidate(
+            repo = repository()
+            saved = repo.upsert_stream_candidate(
                 url,
                 title=title,
                 source_channel=source_channel,
                 category="FUTBOL",
                 availability=result.get("availability") or "unavailable",
-                error=result.get("error") or "La comprobación previa a la reproducción ha fallado.",
+                error=result.get("error") or "La comprobación al reproducir ha fallado.",
             )
+            if saved.get("status") not in ("disabled", "rejected"):
+                repo.set_stream_candidate_status(url, "rejected")
         except Exception as exc:
             log("No se pudo actualizar el estado de la fuente {}: {}".format(url, exc), xbmc.LOGWARNING)
         notify("La fuente ya no entrega vídeo reproducible. Se ha descartado.", icon=xbmcgui.NOTIFICATION_WARNING)
@@ -383,6 +386,7 @@ def play_stream_candidate(url, title="Partido", source_channel=""):
                 category="FUTBOL",
                 availability=result["availability"],
                 error="",
+                auto_activate=True,
             )
         except Exception as exc:
             log("No se pudo actualizar la comprobación de {}: {}".format(url, exc), xbmc.LOGWARNING)
@@ -881,10 +885,23 @@ def show_match_schedule(team_only=False):
                 exc), xbmc.LOGWARNING)
 
         grouped = []
+        unverified_grouped = []
+        try:
+            pending_candidates = repo.list_stream_candidates(
+                category="FUTBOL", status="pending", limit=2000
+            )
+        except Exception as exc:
+            pending_candidates = []
+            log("No se pudieron recuperar las fuentes candidatas no verificadas: {}".format(
+                exc), xbmc.LOGWARNING)
+
         for match in matches:
             sources = matching_stream_candidates(match, candidates)
             if sources:
                 grouped.append((match, sources))
+            unverified = matching_unverified_candidates(match, pending_candidates)
+            if unverified:
+                unverified_grouped.append((match, unverified))
 
     finally:
         progress.close()
@@ -908,8 +925,14 @@ def show_match_schedule(team_only=False):
         and event_key(row) not in playable_keys
     ]
 
-    if not grouped and not visible_scheduled:
-        notify("No hay emisiones comprobadas ni partidos anunciados pendientes.")
+    unverified_keys = {event_key(match) for match, _sources in unverified_grouped}
+    visible_scheduled = [
+        row for row in visible_scheduled
+        if event_key(row) not in unverified_keys
+    ]
+
+    if not grouped and not unverified_grouped and not visible_scheduled:
+        notify("No hay emisiones ni fuentes candidatas para los partidos anunciados.")
         xbmcplugin.endOfDirectory(HANDLE)
         return
 
@@ -950,6 +973,39 @@ def show_match_schedule(team_only=False):
             item,
             isFolder=False,
         )
+
+    for match, sources in unverified_grouped[:100]:
+        when = "EN DIRECTO" if match.get("state") == "in" else (match.get("kickoff_local") or "Próximo")
+        match_label = "{} · {} — {}".format(
+            when, match.get("league") or "Fútbol", match.get("name") or "Partido"
+        )
+        for source in sources:
+            source_label = source.get("title") or source.get("source_channel") or "Fuente de terceros"
+            item = xbmcgui.ListItem(
+                label="NO VERIFICADA · {} · {}".format(match_label, source_label)
+            )
+            item.setInfo("video", {
+                "title": "{} — {}".format(match.get("name") or "Partido", source_label),
+                "plot": (
+                    "{} vs {}\\n{}\\nFuente: {}\\n"
+                    "Fuente candidata de terceros. No se ha comprobado antes de mostrarla. "
+                    "La comprobación se realizará al seleccionarla."
+                ).format(
+                    match.get("home_team") or "", match.get("away_team") or "",
+                    match.get("kickoff_local") or "", source.get("source_channel") or source_label,
+                ),
+                "mediatype": "video",
+            })
+            item.setProperty("IsPlayable", "true")
+            xbmcplugin.addDirectoryItem(
+                HANDLE,
+                action_url(
+                    "play_candidate", url=source.get("url", ""),
+                    title=match.get("name") or source_label,
+                    source=source.get("source_channel", ""),
+                ),
+                item, isFolder=False,
+            )
 
     for match, sources in grouped[:100]:
         when = "EN DIRECTO" if match.get("state") == "in" else (match.get("kickoff_local") or "Próximo")
