@@ -796,7 +796,11 @@ def show_match_schedule(team_only=False):
                     checked_urls.add(url.casefold())
                     try:
                         result = check_stream(url, timeout=config.get("timeout", 10))
-                        if not result.get("ok") or result.get("availability") not in ("hls", "direct_stream"):
+                        if (
+                            not result.get("ok")
+                            or result.get("availability") not in ("hls", "direct_stream")
+                            or not is_official_broadcaster_url(result.get("url") or url)
+                        ):
                             continue
                         title = "{} — {}".format(
                             match.get("name") or "{} - {}".format(
@@ -830,15 +834,26 @@ def show_match_schedule(team_only=False):
             saved_candidates = repo.list_stream_candidates(
                 category="FUTBOL", status="active", limit=2000
             )
+            # Saved candidates may have come from manual or Telegram discovery.
+            # Keep their metadata in the catalogue, but automatic playback here
+            # is limited to feeds served by the broadcaster's own HTTPS domain.
+            playback_candidates = [
+                item for item in saved_candidates
+                if is_official_broadcaster_url(item.get("url"))
+            ]
             for match in matches:
-                for saved in matching_stream_candidates(match, saved_candidates):
+                for saved in matching_stream_candidates(match, playback_candidates):
                     url = str(saved.get("url") or "").strip()
                     if not url or url.casefold() in checked_urls:
                         continue
                     checked_urls.add(url.casefold())
                     try:
                         result = check_stream(url, timeout=config.get("timeout", 10))
-                        if not result.get("ok") or result.get("availability") not in ("hls", "direct_stream"):
+                        if (
+                            not result.get("ok")
+                            or result.get("availability") not in ("hls", "direct_stream")
+                            or not is_official_broadcaster_url(result.get("url") or url)
+                        ):
                             repo.upsert_stream_candidate(
                                 url,
                                 title=saved.get("title") or "",
