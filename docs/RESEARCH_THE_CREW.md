@@ -22,6 +22,19 @@ En el módulo oficial 3.2.29 se ha comprobado lo siguiente:
 
 Por tanto, en la versión actual inspeccionada, el mecanismo principal de deportes es **un menú que carga catálogos XML externos y cambiables**, no una agenda que descubra automáticamente todos los partidos y sus emisiones. El módulo compartido contiene muchos resolutores y scrapers para otros tipos de contenido, pero no se ha encontrado en el paquete oficial una agenda de fútbol que asocie automáticamente cada partido con una emisión.
 
+## Qué contienen los catálogos remotos
+
+Se ha comprobado la estructura de varios XML del repositorio remoto que usa `lists.py`. En la instantánea consultada:
+
+- `sports/channels/channels.xml`: 12 entradas; 9 de sus enlaces apuntan directamente a formatos de medios reconocibles.
+- `sports/fifa/fifa.xml`: 29 entradas y 57 elementos de enlace; contiene reglas `regex` para resolver páginas.
+- `sports/fullsites/fullsites.xml`: 31 entradas y 64 elementos de enlace; también contiene reglas `regex`.
+- `sports/channels/sports-streams.xml`: 47 entradas y 46 elementos de enlace.
+
+Esto confirma que el catálogo mezcla dos tipos de fuente: direcciones multimedia directas y páginas intermedias que requieren reglas de extracción. En los XML con reglas `regex`, la obtención de la dirección final depende de analizar el contenido de páginas externas; es una forma de scraping. No todas las entradas son enlaces HLS directos ni todas representan un evento concreto.
+
+Los recuentos describen una instantánea del repositorio remoto y pueden cambiar sin actualizar The Crew.
+
 ## Diferencia con el complemento deportivo antiguo
 
 Existe otro complemento llamado `script.crew.sports`, versión **0.0.73**, en un repositorio distinto. Su manifiesto declara `xbmc.python 2.25.0`, por lo que corresponde a una generación Python 2 antigua. Ese módulo sí contiene lógica separada de agendas y adaptadores de fuentes.
