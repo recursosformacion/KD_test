@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.9" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.10" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.9: limita la asociación de Esport3 a partidos que ambas agendas marcan en directo y cuyo inicio coincide; mantiene la comprobación HLS antes de reproducir.</news>
+    <news>0.10.10: el menú Fútbol solo usa fuentes asociadas mediante datos estructurados; excluye candidatos genéricos de exploración y Telegram. Menú simplificado.</news>
   </extension>
 </addon>
