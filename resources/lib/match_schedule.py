@@ -157,6 +157,19 @@ def matching_stream_candidates(match, candidates):
     return playable
 
 
+
+def broadcast_matches_event(broadcast, match):
+    """Match a TV broadcast row to an ESPN fixture using both opponents."""
+    candidate = {
+        "title": "{} {}".format(
+            broadcast.get("home_team") or "",
+            broadcast.get("away_team") or "",
+        ),
+        "source_channel": "",
+    }
+    return source_matches_event(candidate, match)
+
+
 def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8):
     """Fetch upcoming/live matches across major football leagues, optionally filtered by team."""
     target_leagues = list(leagues or DEFAULT_LEAGUES)
