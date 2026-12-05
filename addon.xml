@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.22" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.23" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.22: muestra la URL de las fuentes candidatas no verificadas en la información y el menú contextual; importa candidatos de eventos de fútbol desde una lista M3U de terceros; se verifican al seleccionarlos.</news>
+    <news>0.10.23: corrige la asociación de fuentes a partidos exigiendo identificar los dos equipos completos; evita reutilizar por coincidencias parciales una URL de otro encuentro.</news>
   </extension>
 </addon>
