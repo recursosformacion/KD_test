@@ -2,6 +2,7 @@
 """Kodi entry point for MatchFinder — worldwide TV, Radio, Football & Other catalogue."""
 import os
 import sys
+import webbrowser
 
 # Must be set before any module imports asyncio (see telegram_client.py).
 sys.modules["_asyncio"] = None
@@ -444,6 +445,21 @@ def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy
     item.setProperty("IsPlayable", "true")
     xbmcplugin.setResolvedUrl(HANDLE, True, item)
 
+
+def open_external_candidate(url, title="Fuente externa"):
+    """Open a provider-published embed unchanged in the system browser."""
+    if not url or not url.lower().startswith(("http://", "https://")):
+        notify("La fuente externa no tiene una URL HTTP/HTTPS válida.", icon=xbmcgui.NOTIFICATION_WARNING)
+        return
+    try:
+        opened = webbrowser.open(url, new=2)
+    except Exception as exc:
+        log("No se pudo abrir la fuente externa: {}".format(exc), xbmc.LOGWARNING)
+        opened = False
+    if opened:
+        notify("Fuente externa abierta en el navegador. MatchFinder no modifica el embed.")
+    else:
+        xbmcgui.Dialog().ok(title, "No se ha podido abrir el navegador del sistema.\\n\\n{}".format(url))
 
 def show_candidate_url(url, title="Fuente de vídeo"):
     """Display the exact published candidate URL for inspection."""
@@ -1086,7 +1102,7 @@ def show_match_schedule(team_only=False):
         )
         for source in sources:
             source_label = source.get("source_channel") or source.get("title") or "Fuente de terceros"
-            source_status = "PÁGINA EXTERNA · NO VERIFICADA" if source.get("url_kind") == "player_page" else "NO VERIFICADA"
+            source_status = "PÁGINA EXTERNA · ABRIR NAVEGADOR" if source.get("url_kind") == "player_page" else "NO VERIFICADA"
             if source.get("legal_status") == "unauthorized":
                 source_status = "ROJO · NO AUTORIZADA · SOLO PRUEBAS"
             item = xbmcgui.ListItem(
@@ -1109,26 +1125,27 @@ def show_match_schedule(team_only=False):
             })
             if source.get("url_kind") != "player_page":
                 item.setProperty("IsPlayable", "true")
-            item.addContextMenuItems([
-                ("Mostrar dirección de vídeo", "RunPlugin({})".format(
-                    action_url(
-                        "show_candidate_url",
-                        url=source.get("url", ""),
-                        title=source_label,
-                    )
-                )),
-            ])
-            xbmcplugin.addDirectoryItem(
-                HANDLE,
-                action_url(
+            if source.get("url_kind") == "player_page":
+                item.addContextMenuItems([
+                    ("Mostrar dirección externa", "RunPlugin({})".format(
+                        action_url("show_candidate_url", url=source.get("url", ""), title=source_label)
+                    )),
+                ])
+                target_url = action_url("open_external_candidate", url=source.get("url", ""), title=source_label)
+            else:
+                item.addContextMenuItems([
+                    ("Mostrar dirección de vídeo", "RunPlugin({})".format(
+                        action_url("show_candidate_url", url=source.get("url", ""), title=source_label)
+                    )),
+                ])
+                target_url = action_url(
                     "play_candidate", url=source.get("url", ""),
                     title=match.get("name") or source_label,
                     source=source.get("source_channel", ""),
                     legal=source.get("legal_status", "unknown"),
                     kind=source.get("url_kind", "unknown"),
-                ),
-                item, isFolder=False,
-            )
+                )
+            xbmcplugin.addDirectoryItem(HANDLE, target_url, item, isFolder=False)
 
     for match, sources in grouped[:100]:
         when = "EN DIRECTO" if match.get("state") == "in" else (match.get("kickoff_local") or "Próximo")
@@ -1585,6 +1602,8 @@ def run():
         play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""), use_easyproxy=params.get("easyproxy") == "1", legal_status=params.get("legal", "unknown"), url_kind=params.get("kind", "unknown"))
     elif action == "show_candidate_url":
         show_candidate_url(params.get("url", ""), params.get("title", "Fuente de vídeo"))
+    elif action == "open_external_candidate":
+        open_external_candidate(params.get("url", ""), params.get("title", "Fuente externa"))
     elif action == "scheduled_info":
         show_scheduled_info(
             params.get("home", ""), params.get("away", ""),
