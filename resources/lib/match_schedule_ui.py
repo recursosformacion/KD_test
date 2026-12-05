@@ -339,3 +339,15 @@ def add_scheduled_broadcast_items(
             xbmcplugin.addDirectoryItem(handle, target, item, isFolder=False)
             count += 1
     return count
+
+
+
+def confirm_scheduled_refresh(dialog, home, away, when, state):
+    """Ask whether to refresh a fixture whose guide entry has no video URL."""
+    message = (
+        "{} - {}\n{}\n\n"
+        "La guía anuncia el encuentro, pero todavía no hay una URL de vídeo asociada. "
+        "Los nombres de canales anunciados no son enlaces de reproducción.\n\n"
+        "¿Quieres volver a consultar ahora la agenda y las fuentes?"
+    ).format(home or "Local", away or "Visitante", when or "Hora por confirmar")
+    return dialog.yesno("MatchFinder · {}".format(state or "Programado"), message)
