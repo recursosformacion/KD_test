@@ -220,20 +220,29 @@ def team_name_matches_filter(team_name, team_filter):
 
 
 def _team_identity_matches(team_name, haystack):
-    """Require the full team identity; a shared token such as 'Real' is insufficient."""
+    """Match full team identities, including explicit aliases used by fixture feeds."""
     words = _normalise_words(team_name)
     words.difference_update(("fc", "cf", "ac", "club", "the", "de", "del", "and"))
 
     if not words:
         return False
 
-    # Handle common provider/scoreboard aliases without weakening ordinary names.
-    if "barcelona" in words or words == {"barca"}:
-        return bool({"barcelona", "barca"} & haystack)
-    if {"paris", "saint", "germain"}.issubset(words):
-        return {"paris", "saint", "germain"}.issubset(haystack) or "psg" in haystack
-    if {"manchester", "united"}.issubset(words):
-        return {"manchester", "united"}.issubset(haystack) or "manutd" in haystack
+    # Provider feeds often abbreviate well-known club names. Aliases are
+    # deliberately explicit: never fall back to a single generic token such as
+    # "Real", "United", "City" or "Racing".
+    aliases = (
+        ({"barcelona", "barca"},),
+        ({"paris", "saint", "germain"}, {"psg"}),
+        ({"manchester", "united"}, {"manutd"}, {"man", "utd"}),
+        ({"manchester", "city"}, {"man", "city"}),
+        ({"borussia", "monchengladbach"}, {"mgladbach"}, {"gladbach"}),
+        ({"nottingham", "forest"}, {"nottingham"}),
+        ({"new", "england", "revolution"}, {"new", "england"}),
+        ({"sporting", "lisbon"}, {"sporting", "cp"}),
+    )
+    for variants in aliases:
+        if words in variants:
+            return any(variant.issubset(haystack) for variant in variants)
 
     return words.issubset(haystack)
 
