@@ -1,0 +1,22 @@
+name: DaddyLive M3U metadata audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/audit_daddylive_m3u.py'
+      - 'resources/lib/third_party_m3u.py'
+      - 'resources/lib/match_schedule.py'
+      - '.github/workflows/daddylive-m3u-audit.yml'
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Audit live event metadata without probing stream URLs
+        run: python tools/audit_daddylive_m3u.py
