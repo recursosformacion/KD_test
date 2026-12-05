@@ -22,6 +22,7 @@ from resources.lib.quality_checker import check_stream
 from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, retain_future_broadcasts
 from resources.lib.sports_channel_catalog import fetch_sports_channels, channel_names_match, is_http_media_candidate_url
 from resources.lib.third_party_m3u import fetch_event_candidates
+from resources.lib.watchfooty_api import fetch_watchfooty_candidates
 from resources.lib.m3u_writer import write_m3u
 from resources.lib.national_tv import fetch_spanish_national_channels, fetch_spanish_radio_channels
 from resources.lib.qr_helper import generate_qr_png
@@ -967,6 +968,30 @@ def show_match_schedule(team_only=False):
                     exc), xbmc.LOGWARNING)
         pending_candidates.extend(external_candidates)
 
+        # WatchFooty publishes event metadata and player/embed URLs. Keep them
+        # pending and amber: its documented stream URLs are not assumed to be HLS.
+        try:
+            watchfooty_cache = os.path.join(
+                os.path.dirname(config["channel_db_path"]),
+                "watchfooty_matches.json",
+            )
+            watchfooty_candidates = fetch_watchfooty_candidates(
+                cache_path=watchfooty_cache,
+                timeout=config.get("timeout", 10),
+            )
+            known_candidate_urls = {
+                str(row.get("url") or "").casefold()
+                for row in pending_candidates
+            }
+            pending_candidates.extend(
+                row for row in watchfooty_candidates
+                if str(row.get("url") or "").casefold() not in known_candidate_urls
+            )
+            log("WatchFooty: {} candidatos de evento importados como páginas externas pendientes.".format(
+                len(watchfooty_candidates)), xbmc.LOGINFO)
+        except Exception as exc:
+            log("No se pudo consultar WatchFooty: {}".format(exc), xbmc.LOGWARNING)
+
         for match in matches:
             sources = matching_stream_candidates(match, candidates)
             if sources:
@@ -1053,16 +1078,20 @@ def show_match_schedule(team_only=False):
         )
         for source in sources:
             source_label = source.get("source_channel") or source.get("title") or "Fuente de terceros"
+            source_status = "PÁGINA EXTERNA · NO VERIFICADA" if source.get("url_kind") == "player_page" else "NO VERIFICADA"
+            if source.get("legal_status") == "unauthorized":
+                source_status = "ROJO · NO AUTORIZADA · SOLO PRUEBAS"
             item = xbmcgui.ListItem(
-                label="NO VERIFICADA · {} · {}".format(match_label, source_label)
+                label="{} · {} · {}".format(source_status, match_label, source_label)
             )
             item.setInfo("video", {
                 "title": "{} — {}".format(match.get("name") or "Partido", source_label),
                 "plot": (
                     "{} vs {}\\n{}\\nFuente: {}\\n"
                     "Dirección de vídeo candidata (sin verificar):\\n{}\\n"
-                    "Fuente de terceros. No se ha comprobado antes de mostrarla. "
-                    "La comprobación se realizará al seleccionarla."
+                    "Fuente de terceros. Estado jurídico: no verificado. "
+                    "La URL puede ser una página de reproductor y no un medio directo. "
+                    "No se ha comprobado antes de mostrarla; se revisará al seleccionarla."
                 ).format(
                     match.get("home_team") or "", match.get("away_team") or "",
                     match.get("kickoff_local") or "", source.get("source_channel") or source_label,
