@@ -231,7 +231,7 @@ def _team_identity_matches(team_name, haystack):
     # deliberately explicit: never fall back to a single generic token such as
     # "Real", "United", "City" or "Racing".
     aliases = (
-        ({"barcelona", "barca"},),
+        ({"barcelona"}, {"barca"}),
         ({"paris", "saint", "germain"}, {"psg"}),
         ({"manchester", "united"}, {"manutd"}, {"man", "utd"}),
         ({"manchester", "city"}, {"man", "city"}),
