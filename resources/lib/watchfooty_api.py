@@ -7,7 +7,7 @@ resolve embeds, follow player chains, decrypt tokens, or claim legal authorizati
 import json
 import os
 import time
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 API_URL = 'https://api.watchfooty.st/api/v1/matches/football'
@@ -48,7 +48,9 @@ def parse_watchfooty_matches(payload):
         for stream in match.get('streams') or []:
             if not isinstance(stream, dict) or stream.get('nsfw'):
                 continue
-            url = urljoin('https://watchfooty.st/', str(stream.get('url') or '').strip())
+            # The documented API returns absolute embed URLs. Do not turn a
+            # missing/relative value into the WatchFooty homepage or guess a host.
+            url = str(stream.get('url') or '').strip()
             if not _valid_http_url(url):
                 continue
             rows.append({
