@@ -749,15 +749,17 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
     """Show fixtures (optionally today only), an unmatched-source list, or one fixture detail."""
     from resources.lib.match_schedule_ui import (
         add_fixture_items,
+        add_scheduled_broadcast_items,
         add_linear_source_items,
         add_unmatched_source_items,
         add_unverified_source_items,
         add_verified_source_items,
     )
-    from resources.lib.broadcast_schedule import is_spanish_channel
     from resources.lib.event_sources import create_event_source_registry
     from resources.lib.match_schedule_service import load_fixture_schedule
+    from resources.lib.broadcast_schedule import is_spanish_channel
     from resources.lib.broadcast_schedule_service import load_broadcast_schedule
+    from resources.lib.official_broadcasters import official_broadcaster_page
     from resources.lib.match_schedule import (
         broadcast_matches_event,
         broadcast_stream_matches_event,
@@ -765,7 +767,6 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
         matching_stream_candidates,
         matching_unverified_candidates,
     )
-    from resources.lib.official_broadcasters import official_broadcaster_page
     from resources.lib.quality_checker import check_stream
     from resources.lib.sports_channel_catalog import (
         channel_names_match,
@@ -1132,94 +1133,17 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
         xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
         return
 
-    for row in visible_scheduled[:100]:
-        state_label = {
-            "scheduled": "PROGRAMADO",
-            "precheck": "A 15 MIN · PENDIENTE DE URL",
-            "awaiting_stream": "EN HORA · PENDIENTE DE URL",
-        }.get(row.get("schedule_state"), "PROGRAMADO")
-        home = row.get("home_team") or "Local"
-        away = row.get("away_team") or "Visitante"
-        when = row.get("kickoff_local") or "Hora por confirmar"
-        channel_entries = []
-        seen_channels = set()
-        for announced_channel in row.get("channels") or []:
-            channel_name = str(announced_channel).strip()
-            key = channel_name.casefold()
-            if not channel_name or key in seen_channels:
-                continue
-            seen_channels.add(key)
-            official = official_broadcaster_page(channel_name)
-            # TVEvents publishes every broadcaster worldwide. For the Spanish
-            # add-on, keep only linkable official platforms and Spain-tagged
-            # channels instead of burying the useful links under 150 foreign rows.
-            if not official and not is_spanish_channel(channel_name):
-                continue
-            channel_entries.append((channel_name, official))
-
-        # Known official players first; announcements without a configured
-        # player come after them and remain honest about missing URLs.
-        channel_entries.sort(key=lambda entry: (
-            0 if entry[1] and entry[1].get("url") else 1,
-            entry[0].casefold(),
-        ))
-        channel_entries = channel_entries[:30]
-
-        if not channel_entries:
-            add_item(
-                "{} · {} · {} - {} · Sin emisor en España anunciado".format(
-                    state_label, when, home, away
-                ),
-                action_url(
-                    "scheduled_info", home=home, away=away, when=when,
-                    channels="Sin emisor en España", state=state_label,
-                    team="1" if team_only else "",
-                    today="1" if today_only else "",
-                ),
-                is_folder=False,
-            )
-            continue
-
-        # A match detail page lists each announced broadcaster separately.
-        # Its official destination is opened only when the user selects that channel.
-        seen_official = set()
-        for channel_name, official in channel_entries:
-            if official and official.get("url"):
-                key = official["url"].casefold()
-                if key in seen_official:
-                    continue
-                seen_official.add(key)
-                target = action_url(
-                    "open_external_candidate",
-                    url=official["url"],
-                    title=official.get("label") or channel_name,
-                    legal="authorized",
-                )
-                suffix = " · abrir web oficial"
-            else:
-                target = action_url(
-                    "scheduled_info", home=home, away=away, when=when,
-                    channels=channel_name, state=state_label,
-                    team="1" if team_only else "",
-                    today="1" if today_only else "",
-                )
-                suffix = " · sin enlace oficial configurado"
-            item = xbmcgui.ListItem(
-                label="{} · {} · {} - {} · {}{}".format(
-                    state_label, when, home, away, channel_name, suffix
-                )
-            )
-            item.setInfo("video", {
-                "title": "{} — {}".format(home + " - " + away, channel_name),
-                "plot": (
-                    "Canal anunciado para el encuentro.\n"
-                    "Partido: {} - {}\nFecha: {}\nCanal: {}\n"
-                    "La dirección oficial abre la plataforma del operador; "
-                    "no equivale a una URL directa de vídeo."
-                ).format(home, away, when, channel_name),
-                "mediatype": "video",
-            })
-            xbmcplugin.addDirectoryItem(HANDLE, target, item, isFolder=False)
+    add_scheduled_broadcast_items(
+        visible_scheduled,
+        xbmcgui=xbmcgui,
+        xbmcplugin=xbmcplugin,
+        handle=HANDLE,
+        action_url=action_url,
+        official_broadcaster_page=official_broadcaster_page,
+        is_spanish_channel=is_spanish_channel,
+        team_only=team_only,
+        today_only=today_only,
+    )
 
     # Los canales lineales se ofrecen como canales, nunca como streams propios del partido.
     add_linear_source_items(
