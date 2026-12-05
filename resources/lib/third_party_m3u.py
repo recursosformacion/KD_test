@@ -104,7 +104,10 @@ def parse_daddylive_event_playlist(text):
                 channel_name = channel_match.group(1).strip().lstrip("#").strip()
                 event_title = event_title[:channel_match.start()].strip()
 
-            provider = "ZeroStreams" if "zerostreams." in attrs.get("tvg-id", "").casefold() else "M3U externo"
+            is_zerostreams = "zerostreams." in attrs.get("tvg-id", "").casefold()
+            provider = "ZeroStreams" if is_zerostreams else (
+                "DaddyLive M3U" if "football events" in group.casefold() else "M3U externo"
+            )
             source = provider
             if channel_name:
                 source += " · " + channel_name
