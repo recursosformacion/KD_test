@@ -979,13 +979,8 @@ def discover_channels_interactive():
         else:
             keywords.extend(sets[idx]["keywords"])
 
-    unique_keywords = []
-    seen = set()
-    for word in keywords:
-        key = word.casefold()
-        if key not in seen:
-            seen.add(key)
-            unique_keywords.append(word)
+    from resources.lib.channel_discovery_service import deduplicate_keywords
+    unique_keywords = deduplicate_keywords(keywords)
     if not unique_keywords:
         return
 
@@ -1030,16 +1025,9 @@ def discover_channels_interactive():
         notify("No se encontraron canales con al menos {} suscriptores.".format(min_subscribers))
         return
 
+    from resources.lib.channel_discovery_service import build_discovery_result_labels
     existing_ids = {ch["identifier"] for ch in repo.list_channels()}
-    result_labels = [
-        "{} (@{}) — {} suscr.{}".format(
-            item["display_name"],
-            item["identifier"],
-            item["subscribers"],
-            " [ya guardado]" if item["identifier"] in existing_ids else "",
-        )
-        for item in results
-    ]
+    result_labels = build_discovery_result_labels(results, existing_ids)
     selected_indices = xbmcgui.Dialog().multiselect(
         "Selecciona los canales a guardar/actualizar ({} encontrados)".format(len(results)),
         result_labels,
@@ -1047,15 +1035,9 @@ def discover_channels_interactive():
     if not selected_indices:
         return
 
-    for idx in selected_indices:
-        item = results[idx]
-        repo.add_channel(
-            item["identifier"],
-            item["display_name"],
-            "search",
-            subscribers=item["subscribers"],
-        )
-    notify("{} canal(es) guardados o actualizados.".format(len(selected_indices)))
+    from resources.lib.channel_discovery_service import save_selected_discovery_channels
+    saved_count = save_selected_discovery_channels(repo, results, selected_indices)
+    notify("{} canal(es) guardados o actualizados.".format(saved_count))
 
 
 def manage_channel(channel):
