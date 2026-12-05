@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.39" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.40" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.38: cachea durante 3 minutos las consultas idénticas de agenda y separa las fuentes externas sin asociar del detalle de cada partido. 0.10.37: corrige la consulta de agenda ESPN para cargar el mes actual y los partidos futuros; separa la lista de partidos de la pantalla de canales anunciados y muestra cada operador por separado. 0.10.36: refuerza el filtro local del FC Barcelona y permite reintentar la consulta de partidos programados. 0.10.35: filtra feeds no asociados de la vista del club y muestra las URLs en la lista. 0.10.34: importa ZeroStreams dinámicamente, conserva cabeceras M3U y presenta feeds sin asociación. 0.10.33: amplía accesos a canales oficiales de RTVE, 3Cat, Telemadrid y EITB.</news>
+    <news>0.10.40: La agenda de fútbol se muestra sin consultar fuentes ni validar emisiones; las consultas se reservan para el detalle del partido.\n      0.10.38: cachea durante 3 minutos las consultas idénticas de agenda y separa las fuentes externas sin asociar del detalle de cada partido. 0.10.37: corrige la consulta de agenda ESPN para cargar el mes actual y los partidos futuros; separa la lista de partidos de la pantalla de canales anunciados y muestra cada operador por separado. 0.10.36: refuerza el filtro local del FC Barcelona y permite reintentar la consulta de partidos programados. 0.10.35: filtra feeds no asociados de la vista del club y muestra las URLs en la lista. 0.10.34: importa ZeroStreams dinámicamente, conserva cabeceras M3U y presenta feeds sin asociación. 0.10.33: amplía accesos a canales oficiales de RTVE, 3Cat, Telemadrid y EITB.</news>
   </extension>
 </addon>
