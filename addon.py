@@ -351,8 +351,12 @@ def play_channel(identifier):
 
 
 
-def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy=False, legal_status="unknown"):
-    """Validate a candidate for playback; block sources explicitly classified as unauthorized."""
+def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy=False, legal_status="unknown", url_kind="unknown"):
+    """Validate media candidates; do not pretend player pages are direct media URLs."""
+    if url_kind == "player_page":
+        notify("Es una página de reproductor externa, no una dirección multimedia directa. No se puede reproducir como HLS desde MatchFinder.", icon=xbmcgui.NOTIFICATION_WARNING)
+        xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+        return
     if legal_status == "unauthorized":
         notify("FUENTE ROJA: bloqueada para reproducción normal. Solo registro de pruebas.", icon=xbmcgui.NOTIFICATION_WARNING)
         xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
@@ -442,7 +446,7 @@ def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy
 
 
 def show_candidate_url(url, title="Fuente de vídeo"):
-    """Display the exact direct media address associated with a playable item."""
+    """Display the exact published candidate URL for inspection."""
     if not url:
         notify("Esta fuente no tiene una dirección de vídeo.", icon=xbmcgui.NOTIFICATION_WARNING)
         return
@@ -1103,7 +1107,8 @@ def show_match_schedule(team_only=False):
                 ),
                 "mediatype": "video",
             })
-            item.setProperty("IsPlayable", "true")
+            if source.get("url_kind") != "player_page":
+                item.setProperty("IsPlayable", "true")
             item.addContextMenuItems([
                 ("Mostrar dirección de vídeo", "RunPlugin({})".format(
                     action_url(
@@ -1120,6 +1125,7 @@ def show_match_schedule(team_only=False):
                     title=match.get("name") or source_label,
                     source=source.get("source_channel", ""),
                     legal=source.get("legal_status", "unknown"),
+                    kind=source.get("url_kind", "unknown"),
                 ),
                 item, isFolder=False,
             )
@@ -1576,7 +1582,7 @@ def run():
     elif action == "play":
         play_channel(params.get("identifier", ""))
     elif action == "play_candidate":
-        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""), use_easyproxy=params.get("easyproxy") == "1", legal_status=params.get("legal", "unknown"))
+        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""), use_easyproxy=params.get("easyproxy") == "1", legal_status=params.get("legal", "unknown"), url_kind=params.get("kind", "unknown"))
     elif action == "show_candidate_url":
         show_candidate_url(params.get("url", ""), params.get("title", "Fuente de vídeo"))
     elif action == "scheduled_info":
