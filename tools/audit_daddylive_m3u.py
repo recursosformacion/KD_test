@@ -4,7 +4,10 @@
 This checks metadata association only. It never requests candidate stream URLs.
 """
 import os
+import sys
 import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from resources.lib.match_schedule import (
     fetch_upcoming_matches,
