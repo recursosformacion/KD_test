@@ -763,11 +763,12 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
             self.close()
 
 
-def show_match_schedule(team_only=False):
-    """Show only match/source pairs tied to structured event data and verified media."""
+def show_match_schedule(team_only=False, match_id=""):
+    """Show fixtures first; opening a fixture lists its announced channels and source URLs."""
     config = load_config(ADDON)
     club = config.get("football_club") or "FC Barcelona"
-    team_filter = club.replace("FC ", "").strip() if team_only else ""
+    # Keep the complete club identity. team_name_matches_filter normalizes FC/CF aliases.
+    team_filter = club if team_only else ""
 
     progress = xbmcgui.DialogProgress()
     progress.create("MatchFinder", "Comprobando partidos con emisiones disponibles…")
@@ -1091,9 +1092,57 @@ def show_match_schedule(team_only=False):
         if rows:
             linear_grouped.append((match, rows))
 
-    if not grouped and not unverified_grouped and not visible_scheduled and not linear_grouped:
-        notify("No hay emisiones ni fuentes candidatas para los partidos anunciados.")
+    # First screen: one folder per fixture, never one row per channel.
+    # This keeps match identity separate from the channels announced for it.
+    if not match_id:
+        for match in matches[:200]:
+            home = match.get("home_team") or "Local"
+            away = match.get("away_team") or "Visitante"
+            when = match.get("kickoff_local") or "Hora por confirmar"
+            state = "EN DIRECTO" if match.get("state") == "in" else when
+            label = "{} · {} — {}".format(
+                state, match.get("league") or "Fútbol",
+                match.get("name") or "{} - {}".format(home, away),
+            )
+            add_item(
+                label,
+                action_url(
+                    "match_detail",
+                    match_id=match.get("id") or "",
+                    team="1" if team_only else "",
+                ),
+                is_folder=True,
+            )
+        if not matches:
+            add_item("No hay partidos en la agenda consultada.", action_url("schedule", team="1" if team_only else ""), is_folder=False)
+        xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
+        return
+
+    selected_match = next(
+        (row for row in matches if str(row.get("id") or "") == str(match_id)),
+        None,
+    )
+    if selected_match is None:
+        notify("El partido ya no aparece en la agenda actual. Actualiza la lista.")
         xbmcplugin.endOfDirectory(HANDLE)
+        return
+
+    selected_key = event_key(selected_match)
+    grouped = [(match, sources) for match, sources in grouped
+               if str(match.get("id") or "") == str(match_id)]
+    unverified_grouped = [(match, sources) for match, sources in unverified_grouped
+                          if str(match.get("id") or "") == str(match_id)]
+    visible_scheduled = [row for row in visible_scheduled if event_key(row) == selected_key]
+    linear_grouped = [(match, sources) for match, sources in linear_grouped
+                      if str(match.get("id") or "") == str(match_id)]
+
+    if not grouped and not unverified_grouped and not visible_scheduled and not linear_grouped:
+        add_item(
+            "No se han encontrado canales ni enlaces anunciados para este partido.",
+            action_url("schedule", team="1" if team_only else ""),
+            is_folder=False,
+        )
+        xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
         return
 
     for row in visible_scheduled[:100]:
@@ -1784,6 +1833,8 @@ def run():
         scan(refresh_tdt_radios=False)
     elif action == "schedule":
         show_match_schedule(team_only=params.get("team") == "1")
+    elif action == "match_detail":
+        show_match_schedule(team_only=params.get("team") == "1", match_id=params.get("match_id", ""))
     elif action == "refresh_tdt":
         scan(refresh_tdt_radios=True)
     elif action == "discover":
