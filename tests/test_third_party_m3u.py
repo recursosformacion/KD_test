@@ -56,6 +56,43 @@ https://media.example/event/two.m3u8
             "https://media.example/event/one.m3u8"
         ])
 
+
+    def test_imports_zerostreams_soccer_entries_and_keeps_m3u_headers(self):
+        playlist = """#EXTM3U
+#EXTINF:-1 tvg-id="zerostreams.abc123" tvg-name="Soccer | FC Barcelona vs Paris Saint-Germain — Feed 1" group-title="Soccer" x-stream-status="verified",Soccer | FC Barcelona vs Paris Saint-Germain — Feed 1
+#EXTVLCOPT:http-referrer=https://roxiestreams.info/soccer-streams-1
+#EXTVLCOPT:http-user-agent=Mozilla/5.0 (compatible; LivePlaylist/1.0)
+https://media.example/barca-psg.m3u8
+#EXTINF:-1 tvg-id="zerostreams.def456" tvg-name="Soccer | Bundesliga — Feed 1" group-title="Soccer" x-stream-status="unverified",Soccer | Bundesliga — Feed 1
+#EXTVLCOPT:http-referrer=https://roxiestreams.info/soccer-streams-2
+https://media.example/bundesliga.m3u8
+"""
+        candidates = parse_daddylive_event_playlist(playlist)
+        self.assertEqual(len(candidates), 2)
+        event = candidates[0]
+        self.assertEqual(event["title"], "FC Barcelona vs Paris Saint-Germain — Feed 1")
+        self.assertEqual(event["provider"], "zerostreams_m3u")
+        self.assertEqual(event["provider_validation_claim"], "verified")
+        self.assertEqual(event["availability"], "unknown")
+        self.assertEqual(event["http_headers"]["Referer"], "https://roxiestreams.info/soccer-streams-1")
+        self.assertEqual(event["http_headers"]["User-Agent"], "Mozilla/5.0 (compatible; LivePlaylist/1.0)")
+        self.assertEqual(
+            [row["url"] for row in matching_unverified_candidates(self.match, candidates)],
+            ["https://media.example/barca-psg.m3u8"],
+        )
+        self.assertEqual(candidates[1]["title"], "Bundesliga — Feed 1")
+        self.assertEqual(matching_unverified_candidates(self.match, [candidates[1]]), [])
+
+    def test_imports_plain_soccer_group_without_vlc_options(self):
+        playlist = """#EXTM3U
+#EXTINF:-1 group-title="Soccer",Chelsea vs Liverpool
+https://media.example/chelsea-liverpool.m3u8
+"""
+        candidates = parse_daddylive_event_playlist(playlist)
+        self.assertEqual(len(candidates), 1)
+        self.assertEqual(candidates[0]["http_headers"], {})
+        self.assertEqual(candidates[0]["provider_validation_claim"], "not-stated")
+
     def test_rejects_non_http_and_plugin_urls(self):
         playlist = """#EXTM3U
 #EXTINF:-1 group-title="ALL SOCCER EVENTS",Barcelona vs PSG (Feed)
