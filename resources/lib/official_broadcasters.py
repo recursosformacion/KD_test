@@ -27,6 +27,10 @@ def _normalise(value):
 def official_broadcaster_page(channel_name):
     """Return a known official web player for an explicitly matched channel."""
     wanted = _normalise(channel_name)
+    wanted = " ".join(
+        token for token in wanted.split()
+        if token not in {"esp", "espana", "spain", "hd", "sd"}
+    )
     if not wanted:
         return None
     for aliases, label, url in OFFICIAL_CHANNEL_PAGES:
