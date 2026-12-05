@@ -100,7 +100,7 @@ Las entradas de agenda incluyen accesos contextuales a los reproductores web ofi
 
 La asociación de canales lineales se conserva mediante el ID exacto del evento ESPN para evitar que un canal asignado a un partido se replique sobre otro encuentro de los mismos equipos.
 
-**Validación de código:** 102 pruebas, compilación Python y validación XML superadas en GitHub Actions para el commit `3d4cb90`. La API de CCMA devuelve `geo=TOTS` en el runner y variantes HLS `CATALUNYA`/`ESPANYA`; el resolver ahora selecciona una variante regional publicada por la propia API en ese caso. La auditoría inicial de 3Cat se había detenido por no contemplar `TOTS`. WatchFooty sigue sin validación de conectividad: `api.watchfooty.st` no resuelve por DNS desde GitHub Actions. No se ha probado reproducción en Raspberry/Kodi.
+**Validación de código:** 105 pruebas, compilación Python y validación XML superadas en GitHub Actions para el commit `3d4cb90`. La API de CCMA devuelve `geo=TOTS` en el runner y variantes HLS `CATALUNYA`/`ESPANYA`; el resolver ahora selecciona una variante regional publicada por la propia API en ese caso, priorizando CATALUNYA y recurriendo a ESPANYA si no existe. La auditoría inicial de 3Cat se había detenido por no contemplar `TOTS`. WatchFooty sigue sin validación de conectividad: `api.watchfooty.st` no resuelve por DNS desde GitHub Actions. No se ha probado reproducción en Raspberry/Kodi.
 
 
 La auditoría en vivo de Esport3 debe comprobar que la URL elegida devuelve realmente una playlist `#EXTM3U`; que la API de CCMA entregue una URL no es suficiente. La disponibilidad regional puede variar y debe confirmarse desde la ubicación del usuario.
