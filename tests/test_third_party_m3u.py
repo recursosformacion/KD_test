@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import unittest
 
+from resources.lib import third_party_m3u
 from resources.lib.third_party_m3u import parse_daddylive_event_playlist
 from resources.lib.match_schedule import matching_unverified_candidates
 
