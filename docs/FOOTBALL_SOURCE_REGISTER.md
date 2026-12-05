@@ -90,3 +90,14 @@ La asociación de candidatos WatchFooty se ha endurecido: exige coincidencia de 
 La validación automatizada del código pasa (94 pruebas, compilación Python y XML). Eso no acredita conectividad con WatchFooty ni reproducción de embeds. No se debe generar ni distribuir un ZIP como versión probada hasta superar la auditoría de API y comprobar una fuente autorizada reproducible en Kodi. La URL de WatchFooty se mantiene como página externa pendiente, no como HLS ni como medio directo.
 
 La reputación de seguridad del dominio también requiere cautela: fuentes de terceros han publicado alertas de phishing/malware para `watchfooty.st`, y agregadores de avisos de copyright registran notificaciones contra el dominio. Son señales de riesgo del dominio y del servicio, no evidencia suficiente para declarar ilícita cada URL individual. Mantener `legal_status=unknown` hasta disponer de evidencia específica y bloquear cualquier solicitud de credenciales o datos de pago.
+
+
+## MatchFinder 0.10.27 — separación de canal y partido
+
+Un HLS de un canal lineal (por ejemplo Esport3 o una entrada de IPTV-org) no se puede presentar como una señal específica de un encuentro solo porque TVEvents anuncie ese canal para el partido. MatchFinder lo muestra ahora con la etiqueta **CANAL LINEAL · NO ESPECÍFICO DEL PARTIDO**. Los canales lineales quedan excluidos del grupo de señales de partido y ya no se guardan como descubrimientos específicos del evento. Las entradas heredadas de Esport3 e IPTV-org también se excluyen del grupo de partido.
+
+Las entradas de agenda incluyen accesos contextuales a los reproductores web oficiales reconocidos: 3Cat Esport3, 3Cat TV3 y RTVE Teledeporte. Son páginas oficiales de canal, no enlaces directos ni garantía de que el encuentro concreto esté en emisión. No se inventan accesos para DAZN o Movistar+.
+
+La asociación de canales lineales se conserva mediante el ID exacto del evento ESPN para evitar que un canal asignado a un partido se replique sobre otro encuentro de los mismos equipos.
+
+**Validación de código:** 97 pruebas, compilación Python y validación XML superadas en GitHub Actions para el commit `079b277`. La integración WatchFooty continúa sin validación de conectividad: la auditoría DNS no obtuvo respuesta de `api.watchfooty.st`. No se ha probado reproducción en Raspberry/Kodi.
