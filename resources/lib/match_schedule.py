@@ -165,8 +165,77 @@ def _team_identity_matches(team_name, haystack):
     return words.issubset(haystack)
 
 
+def _parse_timestamp_seconds(value):
+    """Parse Unix seconds/milliseconds or an ISO-8601 timestamp."""
+    if value in (None, ""):
+        return None
+    try:
+        numeric = float(value)
+        if numeric > 100000000000:
+            numeric /= 1000.0
+        if numeric > 0:
+            return numeric
+    except (TypeError, ValueError):
+        pass
+    try:
+        raw = str(value).strip()
+        if raw.endswith("Z"):
+            raw = raw[:-1] + "+00:00"
+        parsed = datetime.fromisoformat(raw)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.timestamp()
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _watchfooty_pair_matches(candidate, match, max_kickoff_delta_seconds=14400):
+    """Require both structured opponents and a nearby kickoff for WatchFooty rows."""
+    source_home = str(candidate.get("event_home") or "").strip()
+    source_away = str(candidate.get("event_away") or "").strip()
+    if not source_home or not source_away:
+        return None
+
+    match_home = str(match.get("home_team") or "").strip()
+    match_away = str(match.get("away_team") or "").strip()
+    if not match_home or not match_away:
+        teams = match.get("teams") or []
+        if len(teams) >= 2:
+            match_home, match_away = str(teams[0]), str(teams[1])
+    if not match_home or not match_away:
+        return False
+
+    source_words = [_normalise_words(source_home), _normalise_words(source_away)]
+    home_words = _normalise_words(match_home)
+    away_words = _normalise_words(match_away)
+    direct = (
+        _team_identity_matches(match_home, source_words[0])
+        and _team_identity_matches(match_away, source_words[1])
+    )
+    reversed_pair = (
+        _team_identity_matches(match_home, source_words[1])
+        and _team_identity_matches(match_away, source_words[0])
+    )
+    if not (direct or reversed_pair):
+        return False
+
+    source_time = _parse_timestamp_seconds(candidate.get("event_timestamp"))
+    match_time = _parse_timestamp_seconds(match.get("kickoff_utc"))
+    # Structured team names alone are not enough: the same clubs can meet
+    # more than once, so require a timestamp on both sides.
+    if source_time is None or match_time is None:
+        return False
+    return abs(source_time - match_time) <= max_kickoff_delta_seconds
+
+
 def source_matches_event(candidate, match):
-    """Associate a source only when its metadata identifies both complete opponents."""
+    """Associate a source only when it identifies both opponents and the fixture."""
+    if candidate.get("provider") == "watchfooty_api" or (
+        candidate.get("event_home") and candidate.get("event_away")
+    ):
+        structured_match = _watchfooty_pair_matches(candidate, match)
+        return bool(structured_match)
+
     haystack = _normalise_words("{} {}".format(
         candidate.get("title", ""), candidate.get("source_channel", "")
     ))
