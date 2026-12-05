@@ -42,6 +42,7 @@ def _fetch_date(date_value):
             return payload, content_type, url
         except Exception as exc:
             last_error = exc
+            print('WatchFooty mirror failed {}: {}'.format(url, exc))
     raise RuntimeError('All WatchFooty API mirrors failed: {}'.format(last_error))
 
 def _audit_official_esport3():
