@@ -233,12 +233,21 @@ def _team_identity_matches(team_name, haystack):
     aliases = (
         ({"barcelona"}, {"barca"}),
         ({"paris", "saint", "germain"}, {"psg"}),
-        ({"manchester", "united"}, {"manutd"}, {"man", "utd"}),
+        ({"manchester", "united"}, {"man", "utd"}, {"man", "united"}, {"manutd"}),
         ({"manchester", "city"}, {"man", "city"}),
         ({"borussia", "monchengladbach"}, {"mgladbach"}, {"gladbach"}),
         ({"nottingham", "forest"}, {"nottingham"}),
         ({"new", "england", "revolution"}, {"new", "england"}),
         ({"sporting", "lisbon"}, {"sporting", "cp"}),
+        ({"afc", "bournemouth"}, {"bournemouth"}),
+        ({"hull", "city"}, {"hull"}),
+        ({"leeds", "united"}, {"leeds"}),
+        ({"ipswich", "town"}, {"ipswich"}),
+        ({"brighton", "hove", "albion"}, {"brighton"}),
+        ({"como", "1907"}, {"como"}),
+        ({"bayer", "04", "leverkusen"}, {"bayer", "leverkusen"}, {"leverkusen"}),
+        ({"queens", "park", "rangers"}, {"qpr"}),
+        ({"rayo", "vallecano"}, {"rayo"}),
     )
     for variants in aliases:
         if words in variants:
