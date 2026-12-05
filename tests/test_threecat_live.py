@@ -63,6 +63,25 @@ class ThreeCatLiveTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     parse_live_media_payload(payload, "INT")
 
+    def test_tots_geo_prefers_spain_variant_from_official_api(self):
+        payload = {"media": [
+            {"geo": "CATALUNYA", "format": "HLS", "url": "https://cdn.example/cat.m3u8"},
+            {"geo": "ESPANYA", "format": "HLS", "url": "https://cdn.example/es.m3u8"},
+        ]}
+        self.assertEqual(
+            parse_live_media_payload(payload, "TOTS"),
+            "https://cdn.example/es.m3u8",
+        )
+
+    def test_tots_geo_falls_back_to_catalonia_when_spain_variant_absent(self):
+        payload = {"media": [
+            {"geo": "CATALUNYA", "format": "HLS", "url": "https://cdn.example/cat.m3u8"},
+        ]}
+        self.assertEqual(
+            parse_live_media_payload(payload, "TOTS"),
+            "https://cdn.example/cat.m3u8",
+        )
+
     def test_rejects_geo_mismatch(self):
         payload = {"media": [
             {"geo": "ES", "format": "HLS", "url": "https://directes-tv-int.3catdirectes.cat/live.m3u8"}
