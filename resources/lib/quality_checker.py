@@ -147,7 +147,7 @@ def _classify_error(exc, url):
     return "unavailable"
 
 
-def check_stream(url, timeout=10):
+def check_stream(url, timeout=10, headers=None):
     """Check URL playability and classify into one of 5 availability states:
       - 'hls': valid HLS manifest
       - 'direct_stream': direct playable media stream
@@ -173,7 +173,7 @@ def check_stream(url, timeout=10):
         result["error"] = "Dominio de prensa/noticias deportivas descartado."
         return result
     try:
-        response = _request(url, timeout, "HEAD")
+        response = _request(url, timeout, "HEAD", headers)
         status = getattr(response, "status", 200)
         final_url = response.geturl()
         content_type = response.headers.get("Content-Type", "").lower().split(";", 1)[0].strip()
@@ -184,7 +184,7 @@ def check_stream(url, timeout=10):
                     "mpegurl" in content_type)
         body = b""
         if hls_hint or content_type in ("", "text/plain"):
-            response = _request(final_url, timeout, "GET", {"Range": "bytes=0-65535"})
+            response = _request(final_url, timeout, "GET", dict(headers or {}, **{"Range": "bytes=0-65535"}))
             status = getattr(response, "status", 200)
             final_url = response.geturl()
             content_type = response.headers.get("Content-Type", content_type).lower().split(";", 1)[0].strip()
@@ -194,7 +194,7 @@ def check_stream(url, timeout=10):
                 raise HTTPError(final_url, status, "HTTP {}".format(status), None, None)
     except Exception:
         try:
-            response = _request(url, timeout, "GET", {"Range": "bytes=0-65535"})
+            response = _request(url, timeout, "GET", dict(headers or {}, **{"Range": "bytes=0-65535"}))
             status = getattr(response, "status", 200)
             final_url = response.geturl()
             content_type = response.headers.get("Content-Type", "").lower().split(";", 1)[0].strip()
