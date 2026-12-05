@@ -13,7 +13,7 @@ class OfficialBroadcasterTests(unittest.TestCase):
 
     def test_teledeporte_maps_to_rtve_official_player(self):
         result = official_broadcaster_page("Teledeporte")
-        self.assertEqual(result["url"], "https://www.rtve.es/play/teledeporte/")
+        self.assertEqual(result["url"], "https://www.rtve.es/play/videos/directo/canales-lineales/tdp/")
 
     def test_tv3_aliases_are_normalised(self):
         result = official_broadcaster_page("  TV3 ")
