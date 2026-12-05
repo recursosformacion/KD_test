@@ -173,40 +173,35 @@ def check_stream(url, timeout=10, headers=None):
         result["availability"] = "invalid_html"
         result["error"] = "Dominio de prensa/noticias deportivas descartado."
         return result
+    # Playback checks must be bounded and must not retry a slow HEAD with a
+    # second full GET. Some IPTV origins do not implement HEAD and can consume
+    # two complete timeouts for every user selection. A single ranged GET both
+    # identifies media content and retrieves the HLS manifest when applicable.
+    response = None
     try:
-        response = _request(url, timeout, "HEAD", headers)
+        request_timeout = min(max(float(timeout or 6), 1.0), 6.0)
+        request_headers = dict(headers or {})
+        request_headers["Range"] = "bytes=0-65535"
+        response = _request(url, request_timeout, "GET", request_headers)
         status = getattr(response, "status", 200)
         final_url = response.geturl()
         content_type = response.headers.get("Content-Type", "").lower().split(";", 1)[0].strip()
-        response.close()
         if status >= 400:
             raise HTTPError(final_url, status, "HTTP {}".format(status), None, None)
         hls_hint = (".m3u8" in urlsplit(final_url).path.lower() or
-                    "mpegurl" in content_type)
-        body = b""
-        if hls_hint or content_type in ("", "text/plain"):
-            response = _request(final_url, timeout, "GET", dict(headers or {}, **{"Range": "bytes=0-65535"}))
-            status = getattr(response, "status", 200)
-            final_url = response.geturl()
-            content_type = response.headers.get("Content-Type", content_type).lower().split(";", 1)[0].strip()
-            body = response.read(65536)
-            response.close()
-            if status >= 400:
-                raise HTTPError(final_url, status, "HTTP {}".format(status), None, None)
-    except Exception:
-        try:
-            response = _request(url, timeout, "GET", dict(headers or {}, **{"Range": "bytes=0-65535"}))
-            status = getattr(response, "status", 200)
-            final_url = response.geturl()
-            content_type = response.headers.get("Content-Type", "").lower().split(";", 1)[0].strip()
-            body = response.read(65536)
-            response.close()
-            if status >= 400:
-                raise HTTPError(final_url, status, "HTTP {}".format(status), None, None)
-        except Exception as exc:
-            result["availability"] = _classify_error(exc, url)
-            result["error"] = str(exc)
-            return result
+                    "mpegurl" in content_type or content_type in ("", "text/plain"))
+        body = response.read(65536) if hls_hint else b""
+        response.close()
+        response = None
+    except Exception as exc:
+        if response is not None:
+            try:
+                response.close()
+            except Exception:
+                pass
+        result["availability"] = _classify_error(exc, url)
+        result["error"] = str(exc)
+        return result
 
     result["url"] = final_url
     result["latency_ms"] = int((time.monotonic() - started) * 1000)
