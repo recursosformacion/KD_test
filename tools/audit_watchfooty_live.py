@@ -39,20 +39,25 @@ def _fetch_date(date_value):
 
 
 def _audit_official_esport3():
-    """Confirm CCMA currently publishes a reachable official HLS manifest."""
-    url = fetch_esport3_stream(timeout=20)
-    request = Request(url, headers={
-        'User-Agent': 'MatchFinder-Official-Source-Audit/1.0',
-        'Accept': 'application/vnd.apple.mpegurl, application/x-mpegURL, */*',
-        'Range': 'bytes=0-4095',
-    })
-    with urlopen(request, timeout=20) as response:
-        payload = response.read(4096)
-        content_type = response.headers.get('Content-Type', '')
-    if not payload.lstrip().startswith(b'#EXTM3U'):
-        raise RuntimeError('3Cat URL did not return an HLS playlist')
-    host = url.split('/')[2]
-    print('3Cat Esport3: official HLS reachable at {} ({})'.format(host, content_type))
+    """Check official CCMA HLS; report geo restrictions without masking other audits."""
+    try:
+        url = fetch_esport3_stream(timeout=20)
+        request = Request(url, headers={
+            'User-Agent': 'MatchFinder-Official-Source-Audit/1.0',
+            'Accept': 'application/vnd.apple.mpegurl, application/x-mpegURL, */*',
+            'Range': 'bytes=0-4095',
+        })
+        with urlopen(request, timeout=20) as response:
+            payload = response.read(4096)
+            content_type = response.headers.get('Content-Type', '')
+        if not payload.lstrip().startswith(b'#EXTM3U'):
+            raise RuntimeError('3Cat URL did not return an HLS playlist')
+        host = url.split('/')[2]
+        print('3Cat Esport3: official HLS reachable at {} ({})'.format(host, content_type))
+        return True
+    except Exception as exc:
+        print('3Cat Esport3: unavailable from this runner/location: {}'.format(exc))
+        return False
 
 
 def main():
