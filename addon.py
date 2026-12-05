@@ -770,6 +770,7 @@ def show_match_schedule(team_only=False):
         # Sources are tied to the event by TVEvents broadcaster metadata.
         # This includes public sports-channel feeds and previously verified candidates.
         candidates = []
+        linear_candidates = []
 
         # TVEvents supplies the match-to-broadcaster association; CCMA's own API
         # supplies the actual Esport3 HLS URL. A channel name alone is never playable.
@@ -816,12 +817,13 @@ def show_match_schedule(team_only=False):
                 checked = check_stream(live_url, timeout=config.get("timeout", 10))
                 if checked.get("ok") and checked.get("availability") == "hls":
                     for match in esport3_matches:
-                        candidates.append({
+                        linear_candidates.append({
                             "title": "{} — Esport3".format(match.get("name") or "Partido"),
                             "source_channel": "3Cat Esport3",
                             "url": checked.get("url") or live_url,
                             "status": "active",
                             "availability": "hls",
+                            "source_kind": "linear_channel",
                         })
                 else:
                     log("El HLS oficial de Esport3 no ha superado la comprobación: {}".format(
@@ -882,21 +884,13 @@ def show_match_schedule(team_only=False):
                             ),
                             channel.get("name") or announced_channel,
                         )
-                        saved = repo.upsert_stream_candidate(
-                            result.get("url") or url,
-                            title=title,
-                            source_channel="iptv-org · {}".format(channel.get("name") or announced_channel),
-                            category="FUTBOL",
-                            availability=result.get("availability"),
-                            error="",
-                            auto_activate=True,
-                        )
-                        candidates.append({
+                        linear_candidates.append({
                             "title": title,
-                            "source_channel": saved.get("source_channel") or "iptv-org",
+                            "source_channel": "iptv-org · {}".format(channel.get("name") or announced_channel),
                             "url": result.get("url") or url,
-                            "status": saved.get("status") or "active",
+                            "status": "active",
                             "availability": result.get("availability"),
+                            "source_kind": "linear_channel",
                         })
                     except Exception as exc:
                         log("No se pudo comprobar el canal deportivo {}: {}".format(
@@ -1063,7 +1057,20 @@ def show_match_schedule(team_only=False):
         if event_key(row) not in unverified_keys
     ]
 
-    if not grouped and not unverified_grouped and not visible_scheduled:
+    linear_grouped = []
+    for match in matches:
+        rows = [
+            row for row in linear_candidates
+            if broadcast_matches_event({
+                "home_team": match.get("home_team"),
+                "away_team": match.get("away_team"),
+            }, match)
+            and match.get("state") == "in"
+        ]
+        if rows:
+            linear_grouped.append((match, rows))
+
+    if not grouped and not unverified_grouped and not visible_scheduled and not linear_grouped:
         notify("No hay emisiones ni fuentes candidatas para los partidos anunciados.")
         xbmcplugin.endOfDirectory(HANDLE)
         return
@@ -1105,6 +1112,44 @@ def show_match_schedule(team_only=False):
             item,
             isFolder=False,
         )
+
+    # Los canales lineales se ofrecen como canales, nunca como streams propios del partido.
+    for match, sources in linear_grouped[:100]:
+        when = match.get("kickoff_local") or "EN DIRECTO"
+        for source in sources:
+            source_label = source.get("source_channel") or "Canal de televisión"
+            item = xbmcgui.ListItem(
+                label="[COLOR yellow]CANAL LINEAL · NO ESPECÍFICO DEL PARTIDO[/COLOR] · {} · {}".format(
+                    match.get("name") or "Partido", source_label
+                )
+            )
+            item.setInfo("video", {
+                "title": "{} — {}".format(match.get("name") or "Partido", source_label),
+                "plot": (
+                    "{} vs {}\\n{}\\nCanal: {}\\nDirección del canal en directo:\\n{}\\n"
+                    "Esta dirección corresponde al canal lineal, no a una señal individual del encuentro. "
+                    "Puede estar emitiendo otra programación aunque el calendario anuncie este partido."
+                ).format(
+                    match.get("home_team") or "", match.get("away_team") or "",
+                    when, source_label, source.get("url") or "",
+                ),
+                "mediatype": "video",
+            })
+            item.setProperty("IsPlayable", "true")
+            item.addContextMenuItems([
+                ("Mostrar dirección del canal", "RunPlugin({})".format(
+                    action_url("show_candidate_url", url=source.get("url", ""), title=source_label)
+                )),
+            ])
+            xbmcplugin.addDirectoryItem(
+                HANDLE,
+                action_url(
+                    "play_candidate", url=source.get("url", ""),
+                    title=match.get("name") or source_label,
+                    source=source_label, legal="unknown", kind="linear_channel",
+                ),
+                item, isFolder=False,
+            )
 
     for match, sources in unverified_grouped[:100]:
         when = "EN DIRECTO" if match.get("state") == "in" else (match.get("kickoff_local") or "Próximo")
