@@ -120,7 +120,7 @@
       <group id="third_party_group">
         <setting id="third_party_events_url" type="string" label="30051" help="">
           <level>0</level>
-          <default>https://raw.githubusercontent.com/pigzillaaa/daddylive/refs/heads/main/daddylive-events.m3u8</default>
+          <default>https://raw.githubusercontent.com/jamie-203/daddylivehd-m3u/main/daddylive-events.m3u8</default>
           <constraints><allowempty>true</allowempty></constraints>
           <control type="edit" format="string">
             <heading>30051</heading>

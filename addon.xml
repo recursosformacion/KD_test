@@ -9,7 +9,7 @@
   <extension point="xbmc.service" library="service.py"/>
   <extension point="xbmc.addon.metadata">
     <summary lang="es_ES">Televisión, radio y agenda de fútbol con fuentes disponibles para Kodi.</summary>
-    <description lang="es_ES">Catálogo de televisión y radio con listas M3U independientes para IPTV Simple Client. En Fútbol muestra los partidos del club seguido o la agenda completa y presenta únicamente fuentes asociadas al encuentro y técnicamente disponibles. La reproducción se inicia desde MatchFinder.</description>
+    <description lang="es_ES">Catálogo de televisión y radio con listas M3U independientes para IPTV Simple Client. En Fútbol muestra la agenda y fuentes asociadas al encuentro, incluidas candidatas de terceros pendientes de verificación al reproducir.</description>
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
