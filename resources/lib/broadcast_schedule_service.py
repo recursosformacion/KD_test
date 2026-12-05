@@ -39,3 +39,42 @@ def load_broadcast_schedule(
         cache_path=scheduled_cache,
     )
     return broadcasts, scheduled
+
+
+
+def fixture_schedule_key(row):
+    """Stable identity for a scheduled fixture, independent of provider IDs."""
+    return (
+        str(row.get("home_team") or "").strip().casefold(),
+        str(row.get("away_team") or "").strip().casefold(),
+        str(row.get("kickoff_utc") or "").strip(),
+    )
+
+
+def filter_visible_scheduled_broadcasts(
+    scheduled, playable_groups=(), unverified_groups=(), selected_match=None,
+):
+    """Return schedule announcements not already represented in a match detail.
+
+    Announcements are hidden when the same fixture already has a verified or
+    unverified candidate row. An optional selected_match narrows the result to
+    one fixture. No URLs are inspected or modified here.
+    """
+    visible_states = {"scheduled", "precheck", "awaiting_stream"}
+    playable_keys = {
+        fixture_schedule_key(match)
+        for match, _sources in (playable_groups or [])
+    }
+    unverified_keys = {
+        fixture_schedule_key(match)
+        for match, _sources in (unverified_groups or [])
+    }
+    selected_key = fixture_schedule_key(selected_match) if selected_match else None
+
+    return [
+        row for row in (scheduled or [])
+        if row.get("schedule_state") in visible_states
+        and fixture_schedule_key(row) not in playable_keys
+        and fixture_schedule_key(row) not in unverified_keys
+        and (selected_key is None or fixture_schedule_key(row) == selected_key)
+    ]
