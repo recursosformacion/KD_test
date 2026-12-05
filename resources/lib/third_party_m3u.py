@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 
 CACHE_TTL_SECONDS = 300
 MAX_PLAYLIST_BYTES = 5 * 1024 * 1024
-USER_AGENT = "MatchFinder-Kodi/0.10.30"
+USER_AGENT = "MatchFinder-Kodi/0.10.31"
 SOCCER_GROUP_MARKERS = ("soccer", "football events")
 KNOWN_STALE_SOURCE_URLS = frozenset({
     "https://raw.githubusercontent.com/jamie-203/daddylivehd-m3u/main/daddylive-events.m3u8",
