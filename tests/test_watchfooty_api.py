@@ -27,6 +27,19 @@ class WatchFootyApiTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]['url_kind'], 'player_page')
 
+    def test_rejects_missing_or_relative_stream_urls(self):
+        rows = parse_watchfooty_matches([{
+            'sport': 'football',
+            'teams': {'home': {'name': 'A'}, 'away': {'name': 'B'}},
+            'streams': [
+                {'url': ''},
+                {'url': '/embed/not-an-absolute-url'},
+                {'url': 'https://player.example/embed/valid'},
+            ],
+        }])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['url'], 'https://player.example/embed/valid')
+
     def test_excludes_nsfw_and_non_football(self):
         rows = parse_watchfooty_matches([{
             'sport': 'basketball', 'teams': {'home': {'name': 'A'}, 'away': {'name': 'B'}},
