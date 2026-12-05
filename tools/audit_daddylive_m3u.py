@@ -6,6 +6,7 @@ This checks metadata association only. It never requests candidate stream URLs.
 import os
 import sys
 import tempfile
+from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -58,9 +59,11 @@ def main():
             len(sources),
         ))
         for source in sources:
-            print("  CANDIDATE: {} | {}".format(
+            # Never write provider playback URLs into public Actions logs.
+            host = urlsplit(str(source.get("url") or "")).hostname or "host desconocido"
+            print("  CANDIDATE: {} | host={}".format(
                 source.get("source_channel") or "",
-                source.get("url") or "",
+                host,
             ))
 
     if not candidates:
