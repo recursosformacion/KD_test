@@ -1,0 +1,82 @@
+# Registro de fuentes de fútbol de MatchFinder
+
+Revisión: 5 de diciembre de 2026.
+
+Este registro separa proveedores de agenda, índices de enlaces, páginas de reproductor, medios directos y herramientas de listas. Que un proyecto exista, esté cerrado o publique una URL no acredita los derechos de retransmisión.
+
+## Estados de confianza
+
+| Estado | Color | Significado | Reproducción |
+|---|---|---|---|
+| Autorizada | Verde | Hay evidencia verificable de que el proveedor puede distribuir ese contenido | Permitida, con comprobación técnica |
+| No verificada | Ámbar | No se ha acreditado ni descartado la autorización o la identidad del contenido | Aviso y comprobación al seleccionar |
+| No autorizada / ilícita acreditada | Rojo | Hay evidencia concreta y documentada aplicable a esa URL o distribución | Bloqueada en uso normal; solo registro de laboratorio |
+| No disponible | Gris | URL retirada, servicio cerrado o respuesta inexistente | No reproducible |
+
+**Regla:** no se marca en rojo un dominio, repositorio o proyecto entero por rumores, por estar cerrado o por ser un addon no oficial. El rojo exige evidencia concreta aplicable a la URL o distribución. Una URL desconocida queda en ámbar. La respuesta HTTP/HLS nunca cambia por sí sola el estado jurídico.
+
+## Inventario
+
+| Fuente/proyecto | Qué aporta realmente | Tipo | Estado inicial | Decisión |
+|---|---|---|---|---|
+| ESPN Scoreboard | Calendario, equipos, competición, hora y estado | Agenda | Verde para metadatos | Referencia de identidad; no aporta vídeo |
+| TVEvents | Relación entre encuentro y canales anunciados | Programación/canal | Ámbar | Mantener; no tratar el canal como URL específica del partido |
+| 3Cat / Esport3 | API oficial y directo de la emisora pública catalana | Medio oficial | Verde cuando el endpoint pertenece a 3Cat | Mantener y comprobar disponibilidad |
+| iptv-org Sports | Catálogo comunitario de canales deportivos | Canal lineal | Ámbar | Exigir coincidencia de canal y asociación temporal; no inferir que emite el partido |
+| DaddyLive M3U | Entradas M3U con etiquetas de eventos y URLs | Candidato de evento | Ámbar | Mantener como candidata; mostrar procedencia y URL; no afirmar que es directa ni específica sin validación |
+| DLTV / DaddyLive Kodi (Arkane14) | Agenda, identificadores de canal y páginas watch/player | Agenda + página | Ámbar | Inspección: evento → ID de canal → watch.php/watchs2watch.php; no entrega demostrada de HLS directo |
+| WatchFooty API | Partidos y streams[] con URL, calidad, idioma, isRedirect, ads y nsfw | API + enlaces de reproductor | Ámbar | Probar ingestión; tratar URL como página externa hasta identificar tipo real |
+| Matchora API | Agenda y URL de embed/player | Agenda + página | Ámbar | Útil para cruzar eventos; no promete URL multimedia directa |
+| The Crew XML deportivos | Catálogos XML externos; enlaces directos mezclados con páginas y macros de extracción | Índice mixto | Ámbar por entrada | Analizar estructura; excluir resolutores de fuentes protegidas |
+| Kable-Killers / live-sport-plugin | Arquitectura modular de proveedores, scraping, estado de fuentes y tests | Referencia técnica | No es fuente de vídeo | Aprovechar catálogo/adaptadores/tests; excluir descifrado de tokens, evasión anti-bot y proxies residenciales |
+| AIO Sports | Historial de proveedores y manejo de enlaces firmados | Referencia histórica | No es fuente de vídeo | Estudiar modelo de datos; no reproducir túneles domésticos ni evasión de límites IP/User-Agent |
+| IPTV Two / Rebel IPTV | Agregador M3U/EPG y scrapers deportivos, especialmente ligas norteamericanas | Gestor/servicio | No integrar código: licencia propietaria | No copiar ni bifurcar; solo evaluar como caja negra si sus términos lo permiten |
+| M3U Editor | Importación, fusión, edición M3U/XMLTV y publicación de listas | Gestor de listas | Neutral | Referencia de gestión; no descubre streams de partidos |
+| Legal IPTV | Agregación de canales públicos | Catálogo de canales | Revisar por emisora | Útil para TV abierta; no es buscador por evento |
+| XStreamPro | Reproductor Kodi y datos deportivos/scoreboard | Reproductor + agenda | No es fuente de URL de partido | No resuelve la carencia de fuentes |
+| Cristal Azul | Addon histórico cerrado tras actuaciones policiales en España | Proyecto histórico | No clasificar automáticamente cada URL como roja | Estudiar diseño y procedencia; no reutilizar emisiones no autorizadas |
+| TVAddons | Ecosistema de addons afectado por litigios y acuerdos | Proyecto histórico | No clasificar automáticamente cada URL como roja | Referencia de riesgos legales; no es fuente activa |
+| UrlResolver, Bennu, DeathStreams, Sportie | Proyectos históricos cuyo mantenimiento cesó tras presión antipiratería | Código histórico | No son fuentes actuales | Analizar patrones y fallos; no reactivar resolutores de fuentes protegidas |
+| KodiUKTV / OneNation | Repositorios/addons cerrados tras actuaciones legales | Proyecto histórico | No son fuentes actuales | Referencia documental; no integrar endpoints |
+| Streamed.pk | Servicio de agregación citado por proyectos deportivos; vigencia no acreditada | Servicio histórico/no fiable | No disponible hasta prueba actual | No usar como fuente activa |
+| IPTV-m3u_ddy y otras listas M3U | Listas de canales/eventos de procedencia variable | Índice de URLs | Ámbar | Importar solo con origen, fecha, título y URL; deduplicar y detectar URLs compartidas |
+
+## WatchFooty: estructura comprobada
+
+La documentación pública describe /api/v1/matches/football y respuestas con matchId, equipos, fecha, competición y streams[]. Cada stream puede incluir url, quality, language, isRedirect, nsfw y ads. El ejemplo documentado usa una URL de embed de spiderembed.top; por tanto, url no debe asumirse como HLS ni como medio directo. La documentación permite usar sus embeds sin alterarlos, pero no acredita por sí sola los derechos de cada retransmisión subyacente.
+
+- API: https://api.watchfooty.st/api/v1/matches/football
+- Documentación: https://watchfooty.st/en/docs/api/matches
+- Condiciones: https://watchfooty.st/en/docs/api
+
+## DaddyLive / DLTV
+
+El parser del feed M3U conserva título, canal y URL. La auditoría del 4-12-2026 encontró muchas URLs repetidas bajo títulos distintos; esas URLs compartidas quedan excluidas de la asociación específica a un encuentro. Una URL única sigue siendo solo una asociación por metadatos, no prueba de que el vídeo sea ese partido.
+
+La inspección del addon DLTV muestra la cadena evento → ID de canal → página watch.php/watchs2watch.php. No se ha demostrado que ese flujo entregue a MatchFinder una URL multimedia directa. No presentar una página de reproductor como si fuera HLS.
+
+## Auditoría de DaddyLive M3U (instantánea del 4-12-2026)
+
+- 483.755 bytes descargados.
+- 714 entradas de fútbol.
+- 292 URLs distintas.
+- 216 URLs asociadas a más de un título de evento.
+- Las URLs compartidas no se deben asignar a ningún partido concreto.
+- Una URL única tampoco certifica el contenido que transporta.
+
+## Modelo de datos requerido
+
+Cada candidato debe guardar: provider_id, provider_label, event_id, event_title, url original, url_kind (direct_media/player_page/channel/unknown), legal_status (authorized/unknown/unauthorized), legal_evidence, availability, discovered_at, last_checked_at y source_scope (event/channel/shared).
+
+No mezclar legal_status y availability: un enlace puede responder y ser rojo, o estar autorizado y temporalmente fuera de línea.
+
+## Referencias
+
+- WatchFooty API: https://watchfooty.st/en/docs/api/matches
+- DLTV / Arkane14: https://github.com/Arkane14/arkane14.github.io
+- Kable-Killers: https://github.com/kablekillers/Kable-Killers-Sports-Addon
+- IPTV Two: https://github.com/xnxixi/iptv-two
+- M3U Editor: https://github.com/m3ue/m3u-editor
+- Legal IPTV: https://github.com/gambiarras/legal-iptv
+- XStreamPro: https://github.com/Pesicp/XStreamPro
+- Kodi third-party repositories guidance: https://kodi.wiki/view/3rd_party_add-on_repositories
