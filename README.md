@@ -65,3 +65,14 @@ Las fuentes candidatas de terceros se muestran como **NO VERIFICADA** y no se so
 Configura en Kodi la URL base del EasyProxy que se ejecuta en el PC, por ejemplo `http://192.168.1.100:7860`. Usa la IP LAN real del PC, no `localhost` cuando Kodi se ejecute en una Raspberry. Si EasyProxy tiene contraseña API, introdúcela en el ajuste correspondiente. MatchFinder no inicia EasyProxy ni modifica sus opciones de red.
 
 La resolución se hace solo al seleccionar una candidata. Un error de conexión con EasyProxy no elimina el candidato; una respuesta que no contiene un manifiesto HLS reproducible sí se descarta.
+
+
+## Fuentes externas de fútbol (0.10.21)
+
+MatchFinder puede importar candidatos de eventos desde una lista M3U externa configurable en **Ajustes → Fuentes de terceros**. La URL inicial apunta a la lista de eventos de fútbol publicada por la comunidad DaddyLive:
+
+`https://raw.githubusercontent.com/pigzillaaa/daddylive/refs/heads/main/daddylive-events.m3u8`
+
+El importador solo lee metadatos M3U de grupos de fútbol, relaciona el título del evento con los dos equipos de la agenda ESPN y conserva cada dirección como **pendiente / no verificada**. No realiza comprobaciones de disponibilidad durante la importación. La verificación técnica se realiza cuando el usuario selecciona el candidato para reproducirlo. La lista y sus enlaces son mantenidos por terceros, pueden cambiar o dejar de funcionar y no constituyen una garantía de autorización de distribución.
+
+La importación utiliza una caché local de cinco minutos, con reutilización de la última lista guardada si la descarga falla. No incorpora el extractor ni el proxy de otros proyectos.

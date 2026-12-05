@@ -95,3 +95,11 @@ msgstr "Football"
 msgctxt "#30031"
 msgid "Club to follow"
 msgstr "Club to follow"
+
+msgctxt "#30050"
+msgid "Third-party sources"
+msgstr "Third-party sources"
+
+msgctxt "#30051"
+msgid "Football events M3U URL"
+msgstr "Football events M3U URL"

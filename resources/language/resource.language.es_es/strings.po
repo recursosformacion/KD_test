@@ -111,3 +111,11 @@ msgstr "Contraseña API de EasyProxy"
 msgctxt "#30043"
 msgid "For example: http://192.168.1.100:7860"
 msgstr "Por ejemplo: http://192.168.1.100:7860"
+
+msgctxt "#30050"
+msgid "Third-party sources"
+msgstr "Fuentes de terceros"
+
+msgctxt "#30051"
+msgid "Football events M3U URL"
+msgstr "Dirección M3U de eventos de fútbol"

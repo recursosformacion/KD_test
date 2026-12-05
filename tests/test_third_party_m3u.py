@@ -1,0 +1,70 @@
+# -*- coding: utf-8 -*-
+import unittest
+
+from resources.lib.third_party_m3u import parse_daddylive_event_playlist
+from resources.lib.match_schedule import matching_unverified_candidates
+
+
+class ThirdPartyM3UTests(unittest.TestCase):
+    def setUp(self):
+        self.match = {
+            "name": "Barcelona vs Paris Saint-Germain",
+            "home_team": "FC Barcelona",
+            "away_team": "Paris Saint-Germain",
+            "teams": ["FC Barcelona", "Paris Saint-Germain"],
+        }
+
+    def test_imports_soccer_event_as_pending_without_probing(self):
+        playlist = """#EXTM3U
+#EXTINF:-1 tvg-id="abc" group-title="ALL SOCCER EVENTS",Spain : FC Barcelona vs Paris Saint-Germain (#VAMOS ES)
+https://media.example/event/one.m3u8
+#EXTINF:-1 group-title="BASKETBALL",Barcelona vs PSG basketball
+https://media.example/event/basketball.m3u8
+#EXTINF:-1 group-title="AM. FOOTBALL",Barcelona vs PSG American football
+https://media.example/event/american.m3u8
+"""
+        candidates = parse_daddylive_event_playlist(playlist)
+        self.assertEqual(len(candidates), 1)
+        candidate = candidates[0]
+        self.assertEqual(candidate["url"], "https://media.example/event/one.m3u8")
+        self.assertEqual(candidate["title"], "Spain : FC Barcelona vs Paris Saint-Germain")
+        self.assertEqual(candidate["source_channel"], "DaddyLive M3U · VAMOS ES")
+        self.assertEqual(candidate["status"], "pending")
+        self.assertEqual(candidate["availability"], "unknown")
+
+    def test_candidate_is_associated_to_fixture_by_both_teams(self):
+        playlist = """#EXTM3U
+#EXTINF:-1 group-title="ALL SOCCER EVENTS",FC Barcelona vs Paris Saint-Germain (Feed A)
+https://media.example/event/one.m3u8
+#EXTINF:-1 group-title="ALL SOCCER EVENTS",FC Barcelona vs Chelsea (Feed B)
+https://media.example/event/two.m3u8
+"""
+        candidates = parse_daddylive_event_playlist(playlist)
+        result = matching_unverified_candidates(self.match, candidates)
+        self.assertEqual([row["url"] for row in result], [
+            "https://media.example/event/one.m3u8"
+        ])
+
+    def test_rejects_non_http_and_plugin_urls(self):
+        playlist = """#EXTM3U
+#EXTINF:-1 group-title="ALL SOCCER EVENTS",Barcelona vs PSG (Feed)
+plugin://plugin.video.example/play
+#EXTINF:-1 group-title="ALL SOCCER EVENTS",Barcelona vs PSG (Feed)
+file:///tmp/live.m3u8
+"""
+        self.assertEqual(parse_daddylive_event_playlist(playlist), [])
+
+    def test_keeps_distinct_events_even_when_provider_reuses_url(self):
+        playlist = """#EXTM3U
+#EXTINF:-1 group-title="ALL SOCCER EVENTS",Barcelona vs PSG (Feed A)
+https://media.example/shared.m3u8
+#EXTINF:-1 group-title="ALL SOCCER EVENTS",Real Madrid vs Sevilla (Feed B)
+https://media.example/shared.m3u8
+"""
+        candidates = parse_daddylive_event_playlist(playlist)
+        self.assertEqual(len(candidates), 2)
+        self.assertNotEqual(candidates[0]["title"], candidates[1]["title"])
+
+
+if __name__ == "__main__":
+    unittest.main()

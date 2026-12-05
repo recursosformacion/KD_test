@@ -21,6 +21,7 @@ from resources.lib.threecat_live import fetch_esport3_stream
 from resources.lib.quality_checker import check_stream
 from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, retain_future_broadcasts
 from resources.lib.sports_channel_catalog import fetch_sports_channels, channel_names_match, is_http_media_candidate_url
+from resources.lib.third_party_m3u import fetch_event_candidates
 from resources.lib.m3u_writer import write_m3u
 from resources.lib.national_tv import fetch_spanish_national_channels, fetch_spanish_radio_channels
 from resources.lib.qr_helper import generate_qr_png
@@ -932,6 +933,40 @@ def show_match_schedule(team_only=False):
             log("No se pudieron recuperar las fuentes candidatas no verificadas: {}".format(
                 exc), xbmc.LOGWARNING)
 
+        # Import event-specific candidates from an independently maintained M3U.
+        # This is metadata ingestion only: no URL is probed until the user selects it.
+        external_candidates = []
+        external_playlist_url = config.get("third_party_events_url", "").strip()
+        if external_playlist_url:
+            try:
+                external_cache = os.path.join(
+                    os.path.dirname(config["channel_db_path"]),
+                    "third_party_football_events.m3u8",
+                )
+                external_candidates = fetch_event_candidates(
+                    external_playlist_url,
+                    cache_path=external_cache,
+                    timeout=config.get("timeout", 10),
+                )
+                known_rows = repo.list_stream_candidates(
+                    category="FUTBOL", limit=2000
+                )
+                known_urls = {
+                    str(row.get("url") or "").casefold()
+                    for row in known_rows
+                    if row.get("status") in ("active", "disabled", "rejected")
+                }
+                external_candidates = [
+                    row for row in external_candidates
+                    if str(row.get("url") or "").casefold() not in known_urls
+                ]
+                log("Lista externa: {} candidatos de fútbol importados sin verificar.".format(
+                    len(external_candidates)), xbmc.LOGINFO)
+            except Exception as exc:
+                log("No se pudo importar la lista externa de fútbol: {}".format(
+                    exc), xbmc.LOGWARNING)
+        pending_candidates.extend(external_candidates)
+
         for match in matches:
             sources = matching_stream_candidates(match, candidates)
             if sources:
@@ -1017,7 +1052,7 @@ def show_match_schedule(team_only=False):
             when, match.get("league") or "Fútbol", match.get("name") or "Partido"
         )
         for source in sources:
-            source_label = source.get("title") or source.get("source_channel") or "Fuente de terceros"
+            source_label = source.get("source_channel") or source.get("title") or "Fuente de terceros"
             item = xbmcgui.ListItem(
                 label="NO VERIFICADA · {} · {}".format(match_label, source_label)
             )
@@ -1040,7 +1075,6 @@ def show_match_schedule(team_only=False):
                     "play_candidate", url=source.get("url", ""),
                     title=match.get("name") or source_label,
                     source=source.get("source_channel", ""),
-                    unverified="1",
                 ),
                 item, isFolder=False,
             )
@@ -1497,7 +1531,7 @@ def run():
     elif action == "play":
         play_channel(params.get("identifier", ""))
     elif action == "play_candidate":
-        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""), use_easyproxy=params.get("unverified") == "1")
+        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""), use_easyproxy=params.get("easyproxy") == "1")
     elif action == "show_candidate_url":
         show_candidate_url(params.get("url", ""), params.get("title", "Fuente de vídeo"))
     elif action == "scheduled_info":
