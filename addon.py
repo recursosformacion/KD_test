@@ -758,7 +758,10 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
     from resources.lib.event_sources import create_event_source_registry
     from resources.lib.match_schedule_service import load_fixture_schedule
     from resources.lib.broadcast_schedule import is_spanish_channel
-    from resources.lib.broadcast_schedule_service import load_broadcast_schedule
+    from resources.lib.broadcast_schedule_service import (
+        filter_visible_scheduled_broadcasts,
+        load_broadcast_schedule,
+    )
     from resources.lib.official_broadcasters import official_broadcaster_page
     from resources.lib.match_schedule import (
         broadcast_matches_event,
@@ -1063,28 +1066,13 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
 
     xbmcplugin.setContent(HANDLE, "videos")
 
-    # Los anuncios futuros se muestran como agenda, nunca como elementos reproducibles.
-    # Cuando hay una fuente ya comprobada para ese encuentro, prevalece la entrada
-    # reproducible y se evita duplicarla en la sección de programados.
-    def event_key(row):
-        return (
-            str(row.get("home_team") or "").strip().casefold(),
-            str(row.get("away_team") or "").strip().casefold(),
-            str(row.get("kickoff_utc") or "").strip(),
-        )
-
-    playable_keys = {event_key(match) for match, _sources in grouped}
-    visible_scheduled = [
-        row for row in scheduled_broadcasts
-        if row.get("schedule_state") in ("scheduled", "precheck", "awaiting_stream")
-        and event_key(row) not in playable_keys
-    ]
-
-    unverified_keys = {event_key(match) for match, _sources in unverified_grouped}
-    visible_scheduled = [
-        row for row in visible_scheduled
-        if event_key(row) not in unverified_keys
-    ]
+    # Keep schedule-only announcements separate from candidate rows already shown.
+    visible_scheduled = filter_visible_scheduled_broadcasts(
+        scheduled_broadcasts,
+        playable_groups=grouped,
+        unverified_groups=unverified_grouped,
+        selected_match=selected_match if match_id else None,
+    )
 
     linear_grouped = []
     for match in matches:
@@ -1111,12 +1099,10 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
         xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
         return
 
-    selected_key = event_key(selected_match)
     grouped = [(match, sources) for match, sources in grouped
                if str(match.get("id") or "") == str(match_id)]
     unverified_grouped = [(match, sources) for match, sources in unverified_grouped
                           if str(match.get("id") or "") == str(match_id)]
-    visible_scheduled = [row for row in visible_scheduled if event_key(row) == selected_key]
     linear_grouped = [(match, sources) for match, sources in linear_grouped
                       if str(match.get("id") or "") == str(match_id)]
 
