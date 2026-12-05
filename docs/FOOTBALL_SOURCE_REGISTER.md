@@ -92,7 +92,7 @@ La validación automatizada del código pasa (94 pruebas, compilación Python y 
 La reputación de seguridad del dominio también requiere cautela: fuentes de terceros han publicado alertas de phishing/malware para `watchfooty.st`, y agregadores de avisos de copyright registran notificaciones contra el dominio. Son señales de riesgo del dominio y del servicio, no evidencia suficiente para declarar ilícita cada URL individual. Mantener `legal_status=unknown` hasta disponer de evidencia específica y bloquear cualquier solicitud de credenciales o datos de pago.
 
 
-## MatchFinder 0.10.28 — separación de canal y partido y corrección geográfica de 3Cat
+## MatchFinder 0.10.29 — separación de canal y partido y reproductores oficiales
 
 Un HLS de un canal lineal (por ejemplo Esport3 o una entrada de IPTV-org) no se puede presentar como una señal específica de un encuentro solo porque TVEvents anuncie ese canal para el partido. MatchFinder lo muestra ahora con la etiqueta **CANAL LINEAL · NO ESPECÍFICO DEL PARTIDO**. Los canales lineales quedan excluidos del grupo de señales de partido y ya no se guardan como descubrimientos específicos del evento. Las entradas heredadas de Esport3 e IPTV-org también se excluyen del grupo de partido.
 
@@ -104,3 +104,6 @@ La asociación de canales lineales se conserva mediante el ID exacto del evento 
 
 
 La auditoría en vivo de Esport3 debe comprobar que la URL elegida devuelve realmente una playlist `#EXTM3U`; que la API de CCMA entregue una URL no es suficiente. La disponibilidad regional puede variar y debe confirmarse desde la ubicación del usuario.
+
+
+El acceso contextual de Teledeporte apunta al reproductor lineal oficial `https://www.rtve.es/play/videos/directo/canales-lineales/tdp/`, verificado en la página de directos de RTVE. La programación que aparece en ese reproductor puede cambiar; por tanto sigue clasificado como canal lineal y no como URL individual del partido.
