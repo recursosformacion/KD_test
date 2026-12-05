@@ -1,0 +1,28 @@
+# -*- coding: utf-8 -*-
+import unittest
+
+from resources.lib.official_broadcasters import official_broadcaster_page
+
+
+class OfficialBroadcasterTests(unittest.TestCase):
+    def test_esport3_maps_to_3cat_official_player(self):
+        result = official_broadcaster_page("Esport3")
+        self.assertEqual(result["label"], "3Cat Esport3")
+        self.assertEqual(result["url"], "https://www.3cat.cat/3cat/directes/esport3/")
+        self.assertEqual(result["kind"], "official_channel_page")
+
+    def test_teledeporte_maps_to_rtve_official_player(self):
+        result = official_broadcaster_page("Teledeporte")
+        self.assertEqual(result["url"], "https://www.rtve.es/play/teledeporte/")
+
+    def test_tv3_aliases_are_normalised(self):
+        result = official_broadcaster_page("  TV3 ")
+        self.assertEqual(result["label"], "3Cat TV3")
+
+    def test_unknown_or_subscription_channel_is_not_guessed(self):
+        self.assertIsNone(official_broadcaster_page("M+ LaLiga"))
+        self.assertIsNone(official_broadcaster_page("DAZN España"))
+        self.assertIsNone(official_broadcaster_page(""))
+
+if __name__ == "__main__":
+    unittest.main()
