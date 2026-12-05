@@ -771,7 +771,11 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
     team_filter = club if team_only else ""
 
     progress = xbmcgui.DialogProgress()
-    progress.create("MatchFinder", "Comprobando partidos con emisiones disponibles…")
+    initial_message = (
+        "Cargando el partido seleccionado…"
+        if match_id else "Comprobando partidos con emisiones disponibles…"
+    )
+    progress.create("MatchFinder", initial_message)
     try:
         matches = fetch_upcoming_matches(
             team_filter=team_filter,
@@ -788,6 +792,31 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
                     if name
                 )
             ]
+        # A detail screen must resolve and process only the requested fixture.
+        # The ESPN month cache supplies its identity; all source lookups below are
+        # then scoped to this one event instead of scanning the complete agenda.
+        selected_match = None
+        if match_id:
+            selected_match = next(
+                (row for row in matches if str(row.get("id") or "") == str(match_id)),
+                None,
+            )
+            if selected_match is None:
+                notify("El partido ya no aparece en la agenda actual. Actualiza la lista.")
+                xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
+                return
+            matches = [selected_match]
+            home = selected_match.get("home_team") or "Local"
+            away = selected_match.get("away_team") or "Visitante"
+            progress.update(
+                5,
+                "Buscando emisiones para {} - {}…".format(home, away),
+            )
+            # TVEvents can reduce its parsed response to the selected home team;
+            # exact home/away association is still enforced below.
+            if not team_only:
+                team_filter = home
+
         # Sources are tied to the event by TVEvents broadcaster metadata.
         # This includes public sports-channel feeds and previously verified candidates.
         candidates = []
@@ -1168,15 +1197,6 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
         if not matches:
             add_item("No hay partidos en la agenda consultada.", action_url("schedule", team="1" if team_only else ""), is_folder=False)
         xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
-        return
-
-    selected_match = next(
-        (row for row in matches if str(row.get("id") or "") == str(match_id)),
-        None,
-    )
-    if selected_match is None:
-        notify("El partido ya no aparece en la agenda actual. Actualiza la lista.")
-        xbmcplugin.endOfDirectory(HANDLE)
         return
 
     selected_key = event_key(selected_match)
