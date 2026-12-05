@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 import os
+import re
 
 import xbmcvfs
 
 TV_M3U_FILENAME = "tv.m3u"
 RADIO_M3U_FILENAME = "radio.m3u"
+_WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:[\\/]")
 
 
 def _translate(path):
@@ -15,15 +17,21 @@ def _translate(path):
 def _profile_path(addon):
     path = _translate(addon.getAddonInfo("profile"))
     if not os.path.isdir(path):
-        os.makedirs(path)
+        os.makedirs(path, exist_ok=True)
     return path
 
 
-def _resolve_m3u_directory(configured, profile):
-    """Resolve the shared output directory, accepting legacy file selections."""
+def _resolve_m3u_directory(configured, profile, platform_os=None):
+    """Resolve the shared output directory, falling back to profile on cross-OS paths."""
     if not configured:
         return profile
+    current_os = platform_os if platform_os is not None else os.name
+    # Ignore Windows drive-letter paths (e.g. D:\...) when running on Android/Linux.
+    if current_os != "nt" and _WINDOWS_DRIVE_RE.match(configured):
+        return profile
     configured = _translate(configured)
+    if current_os != "nt" and _WINDOWS_DRIVE_RE.match(configured):
+        return profile
     if configured.lower().endswith((".m3u", ".m3u8")):
         return os.path.dirname(configured) or profile
     return configured

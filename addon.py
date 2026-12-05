@@ -442,21 +442,32 @@ def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy
     xbmcplugin.setResolvedUrl(HANDLE, True, item)
 
 
+def _open_url_in_browser(url):
+    """Open an HTTP/HTTPS URL using Android intent on LineageOS/Android or webbrowser on desktop."""
+    if xbmc.getCondVisibility("System.Platform.Android"):
+        safe_url = url.replace('"', "%22")
+        xbmc.executebuiltin(
+            'StartAndroidActivity("", "android.intent.action.VIEW", "", "{}")'.format(safe_url)
+        )
+        return True
+    return bool(webbrowser.open(url, new=2))
+
+
 def open_external_candidate(url, title="Fuente externa", legal_status="unknown"):
     """Open a provider-published embed unchanged, unless explicitly classified red."""
- 
+
     if not url or not url.lower().startswith(("http://", "https://")):
         notify("La fuente externa no tiene una URL HTTP/HTTPS válida.", icon=xbmcgui.NOTIFICATION_WARNING)
         return
     try:
-        opened = webbrowser.open(url, new=2)
+        opened = _open_url_in_browser(url)
     except Exception as exc:
         log("No se pudo abrir la fuente externa: {}".format(exc), xbmc.LOGWARNING)
         opened = False
     if opened:
         notify("Fuente externa abierta en el navegador. MatchFinder no modifica el embed.")
     else:
-        xbmcgui.Dialog().ok(title, "No se ha podido abrir el navegador del sistema.\\n\\n{}".format(url))
+        xbmcgui.Dialog().ok(title, "No se ha podido abrir el navegador del sistema.\n\n{}".format(url))
 
 def show_candidate_url(url, title="Fuente de vídeo"):
     """Display the exact published candidate URL for inspection."""

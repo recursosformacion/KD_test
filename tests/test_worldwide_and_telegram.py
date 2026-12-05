@@ -372,9 +372,23 @@ class WorldwideAndTelegramTests(unittest.TestCase):
     def test_kodi_omega_compatibility_and_legacy_db_migration(self):
         # 1. Pure-Python asyncio protection active
         self.assertIsNone(sys.modules.get("_asyncio"))
-        # 2. Valid XML manifests
+        # 2. Valid XML manifests with reuselanguageinvoker enabled
         addon = ET.parse("addon.xml").getroot()
         self.assertEqual(addon.attrib["id"], "plugin.video.matchfinder")
+        self.assertEqual(addon.findtext(".//reuselanguageinvoker"), "true")
+
+        # 2b. Windows drive paths fall back safely to Android/Linux profile directory
+        fake_vfs = types.ModuleType("xbmcvfs")
+        fake_vfs.translatePath = lambda p: p
+        with patch.dict(sys.modules, {"xbmcvfs": fake_vfs}):
+            from resources.lib import config as cfg_mod
+            android_profile = "/storage/emulated/0/Android/data/org.xbmc.kodi/files/.kodi/userdata/addon_data/plugin.video.matchfinder"
+            resolved = cfg_mod._resolve_m3u_directory(
+                r"D:\Proyectos\Kodi_test\KD_test\pruebas",
+                android_profile,
+                platform_os="posix",
+            )
+            self.assertEqual(resolved, android_profile)
         settings = ET.parse("resources/settings.xml").getroot()
         setting_ids = {el.attrib["id"] for el in settings.findall(".//setting")}
         for expected in ("api_id", "api_hash", "phone", "min_subscribers", "include_national_tv", "include_national_radios", "include_regional_tv", "max_channels_per_scan", "max_discovery_depth"):
