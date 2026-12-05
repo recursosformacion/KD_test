@@ -1521,13 +1521,9 @@ def scan(channels_override=None, refresh_tdt_radios=False):
 
 def show_scheduled_info(home, away, when, channels, state, team_only=False, today_only=False):
     """Offer a real refresh instead of promising an automatic retry that never runs."""
-    message = (
-        "{} - {}\n{}\n\n"
-        "La guía anuncia el encuentro, pero todavía no hay una URL de vídeo asociada. "
-        "Los nombres de canales anunciados no son enlaces de reproducción.\n\n"
-        "¿Quieres volver a consultar ahora la agenda y las fuentes?"
-    ).format(home or "Local", away or "Visitante", when or "Hora por confirmar")
-    if xbmcgui.Dialog().yesno("MatchFinder · {}".format(state or "Programado"), message):
+    from resources.lib.match_schedule_ui import confirm_scheduled_refresh
+
+    if confirm_scheduled_refresh(xbmcgui.Dialog(), home, away, when, state):
         show_match_schedule(team_only=team_only, today_only=today_only)
 
 
