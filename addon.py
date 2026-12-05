@@ -759,7 +759,7 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
         fetch_sports_channels,
         is_http_media_candidate_url,
     )
-    from resources.lib.third_party_m3u import fetch_event_candidates, is_known_stale_source
+    from resources.lib.third_party_m3u import fetch_event_candidates
     from resources.lib.threecat_live import fetch_esport3_stream
     from resources.lib.watchfooty_api import fetch_watchfooty_candidates
     config = load_config(ADDON)
@@ -1010,12 +1010,6 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
         # This is metadata ingestion only: no URL is probed until the user selects it.
         external_candidates = []
         external_playlist_url = config.get("third_party_events_url", "").strip()
-        if is_known_stale_source(external_playlist_url):
-            log(
-                "Se omite la lista DaddyLive archivada: su último commit de eventos es de 2025-09-21 y no coincide con los partidos actuales.",
-                xbmc.LOGWARNING,
-            )
-            external_playlist_url = ""
         if external_playlist_url:
             try:
                 external_cache = os.path.join(
