@@ -11,6 +11,11 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 API_URL = 'https://api.watchfooty.st/api/v1/matches/football'
+API_URLS = (
+    'https://www.watchfooty.top/api/v1/matches/football',
+    API_URL,
+    'https://www.watchfooty.st/api/v1/matches/football',
+)
 CACHE_TTL_SECONDS = 180
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 USER_AGENT = 'MatchFinder-Kodi/0.10.26'
@@ -101,29 +106,40 @@ def _fetch_date_payload(date_value, cache_path, timeout=10, force=False):
         except OSError:
             pass
 
-    url = API_URL
-    if date_value:
-        url += '?' + urlencode({'date': date_value})
-    request = Request(url, headers={'User-Agent': USER_AGENT, 'Accept': 'application/json'})
-    try:
-        with urlopen(request, timeout=timeout) as response:
-            raw = response.read(MAX_RESPONSE_BYTES + 1)
-        if len(raw) > MAX_RESPONSE_BYTES:
-            raise ValueError('La respuesta de WatchFooty supera el límite permitido.')
-        text = raw.decode('utf-8-sig')
-        payload = json.loads(text)
-        if cache_path:
-            parent = os.path.dirname(os.path.abspath(cache_path))
-            if not os.path.isdir(parent):
-                os.makedirs(parent)
-            with open(cache_path, 'w', encoding='utf-8') as stream:
-                stream.write(text)
-        return payload
-    except Exception:
-        if cached_payload is not None:
-            return cached_payload
-        raise
+    last_error = None
+    for api_url in API_URLS:
+        url = api_url
+        if date_value:
+            url += '?' + urlencode({'date': date_value})
+        request = Request(url, headers={
+            'User-Agent': USER_AGENT,
+            'Accept': 'application/json',
+            'Referer': 'https://www.watchfooty.top/',
+        })
+        try:
+            with urlopen(request, timeout=timeout) as response:
+                raw = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(raw) > MAX_RESPONSE_BYTES:
+                raise ValueError('La respuesta de WatchFooty supera el límite permitido.')
+            text = raw.decode('utf-8-sig')
+            payload = json.loads(text)
+            if not isinstance(payload, (dict, list)):
+                raise ValueError('La respuesta de WatchFooty no es JSON de partidos.')
+            if cache_path:
+                parent = os.path.dirname(os.path.abspath(cache_path))
+                if not os.path.isdir(parent):
+                    os.makedirs(parent)
+                with open(cache_path, 'w', encoding='utf-8') as stream:
+                    stream.write(text)
+            return payload
+        except Exception as exc:
+            last_error = exc
 
+    if cached_payload is not None:
+        return cached_payload
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError('No hay mirrors disponibles para WatchFooty.')
 
 def fetch_watchfooty_candidates(cache_path, timeout=10, force=False, dates=None):
     """Fetch default current window or explicit UTC calendar dates from WatchFooty.
