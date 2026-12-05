@@ -1289,11 +1289,6 @@ def show_match_schedule(team_only=False):
         if not any(matching_unverified_candidates(match, [row]) for match in matches)
     ]
     if unmatched_external_candidates:
-        heading = xbmcgui.ListItem(label="[COLOR yellow]CANDIDATAS SIN PARTIDO ASOCIADO · ZEROStreams[/COLOR]")
-        xbmcplugin.addDirectoryItem(HANDLE, action_url("scheduled_info",
-            home="Fuentes externas", away="Sin asociación automática",
-            when="Lista M3U dinámica", channels="ZeroStreams",
-            state="Candidatas no verificadas"), heading, isFolder=False)
         for source in unmatched_external_candidates[:100]:
             source_label = source.get("source_channel") or "ZeroStreams"
             item = xbmcgui.ListItem(label="[COLOR yellow]NO VERIFICADA · SIN ASOCIAR[/COLOR] · {} · {}".format(
