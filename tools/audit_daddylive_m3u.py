@@ -51,6 +51,29 @@ def main():
         len(associated)
     ))
     print("ESPN fixtures without a candidate: {}".format(len(matches) - len(associated)))
+    event_titles = list(dict.fromkeys(str(row.get("title") or "") for row in candidates))
+    print("Distinct event titles in feed: {}".format(len(event_titles)))
+    target_fixtures = [
+        match for match in matches
+        if any("barcelona" in str(match.get(field) or "").casefold()
+               or "celta" in str(match.get(field) or "").casefold()
+               for field in ("home_team", "away_team"))
+    ]
+    for match in target_fixtures:
+        target_sources = matching_unverified_candidates(match, candidates)
+        print("TARGET FIXTURE: {} | {} | {} | {} candidate(s)".format(
+            match.get("kickoff_local") or "",
+            match.get("home_team") or "",
+            match.get("away_team") or "",
+            len(target_sources),
+        ))
+    related_titles = [
+        title for title in event_titles
+        if "barcelona" in title.casefold() or "celta" in title.casefold()
+    ]
+    print("Feed titles mentioning Barcelona/Celta: {}".format(
+        " || ".join(related_titles[:30]) if related_titles else "none"
+    ))
     for match, sources in associated:
         print("MATCH: {} | {} | {} | {} candidate(s)".format(
             match.get("kickoff_local") or "",
