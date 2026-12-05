@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Live, non-invasive contract check for WatchFooty public match metadata."""
 import json
+import os
+import sys
 from collections import Counter
 from urllib.request import Request, urlopen
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from resources.lib.watchfooty_api import API_URL, parse_watchfooty_matches
 
