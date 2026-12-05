@@ -115,7 +115,7 @@ La lista que estaba configurada por defecto, `jamie-203/daddylivehd-m3u/daddyliv
 
 No se deben confundir las 76 filas con URL única con 76 emisiones válidas: ninguna coincidió con los 113 encuentros actuales y no se solicitó ninguna de esas URL. Esta auditoría solo comprobó metadatos; no hizo peticiones a los servidores de vídeo.
 
-**Validación de código:** 109 pruebas, compilación Python y validación XML superadas en GitHub Actions. WatchFooty continúa sin resolver por DNS desde el runner; 3Cat devuelve un bloqueo geográfico HTTP 403 desde GitHub Actions. No se ha certificado reproducción en el Kodi/Raspberry del usuario.
+**Validación de código:** 111 pruebas, compilación Python y validación XML superadas en GitHub Actions. WatchFooty continúa sin resolver por DNS desde el runner; 3Cat devuelve un bloqueo geográfico HTTP 403 desde GitHub Actions. No se ha certificado reproducción en el Kodi/Raspberry del usuario.
 
 
 ## WatchFooty: recuperación por mirror web
@@ -124,3 +124,6 @@ Se comprobó `https://www.watchfooty.top/api/v1/matches/football` y devuelve HTT
 
 
 MatchFinder 0.10.32 reconoce también el rótulo `RTVE en directo` y abre la página oficial de directos de RTVE. Sigue siendo una página de programación/canal, no una URL HLS individual del partido.
+
+
+MatchFinder 0.10.33 amplía el catálogo de páginas oficiales lineales a Telemadrid y ETB1/ETB2. Cuando TVEvents asocia uno de esos canales al encuentro, el menú contextual abre el reproductor oficial correspondiente. La entrada se etiqueta como canal, nunca como señal específica del partido.
