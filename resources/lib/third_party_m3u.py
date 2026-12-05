@@ -1,46 +1,38 @@
 # -*- coding: utf-8 -*-
-"""Import event-specific football candidates from a third-party M3U playlist.
-
-This module only reads published M3U metadata. It does not resolve player pages,
-decrypt tokens, proxy media, or probe streams. Every imported URL remains pending
-until the user selects it in MatchFinder.
-"""
+"""Import published M3U event candidates without resolving provider player pages."""
+import json
 import os
 import re
 import time
 import unicodedata
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 CACHE_TTL_SECONDS = 300
 MAX_PLAYLIST_BYTES = 5 * 1024 * 1024
-USER_AGENT = "MatchFinder-Kodi/0.10.33"
-SOCCER_GROUP_MARKERS = ("soccer", "football events")
+USER_AGENT = "MatchFinder-Kodi/0.10.34"
+DEFAULT_ZERO_STREAMS_URL = "https://raw.githubusercontent.com/Zer0Spce/ZeroStreams/main/playlist.m3u"
+SOCCER_GROUP_MARKERS = ("soccer", "football")
 KNOWN_STALE_SOURCE_URLS = frozenset({
     "https://raw.githubusercontent.com/jamie-203/daddylivehd-m3u/main/daddylive-events.m3u8",
 })
 
 
 def is_known_stale_source(playlist_url):
-    """Reject the archived DaddyLive snapshot last updated on 2025-09-21."""
     return str(playlist_url or "").strip().casefold() in KNOWN_STALE_SOURCE_URLS
 
 
 def _valid_http_url(value):
     try:
         parsed = urlsplit(str(value or "").strip())
-        return bool(
-            parsed.scheme in ("http", "https")
-            and parsed.hostname
-            and not parsed.username
-            and not parsed.password
-        )
+        return bool(parsed.scheme in ("http", "https") and parsed.hostname
+                    and not parsed.username and not parsed.password)
     except ValueError:
         return False
 
 
 def _split_extinf(line):
-    """Split #EXTINF metadata and display title at the first unquoted comma."""
     quoted = False
     for index, char in enumerate(line):
         if char == '"':
@@ -51,10 +43,8 @@ def _split_extinf(line):
 
 
 def _attributes(metadata):
-    return {
-        key.casefold(): value
-        for key, value in re.findall(r'([\w-]+)="([^"]*)"', metadata)
-    }
+    return {key.casefold(): value for key, value in
+            re.findall(r'([\w-]+)="([^"]*)"', metadata)}
 
 
 def _is_soccer_group(group):
@@ -64,21 +54,40 @@ def _is_soccer_group(group):
     return any(marker in value for marker in SOCCER_GROUP_MARKERS)
 
 
+def _normalise_event_title(value):
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return re.findall(r"[a-z0-9]+", text.casefold())
+
+
 def parse_daddylive_event_playlist(text):
-    """Return unverified event-specific soccer candidates from an M3U document."""
+    """Parse soccer M3U rows, including ZeroStreams VLC request headers."""
     candidates = []
     metadata = None
     title = ""
+    pending_headers = {}
+
     for raw in str(text or "").splitlines():
         line = raw.strip()
         if not line:
             continue
         if line.startswith("#EXTINF:"):
             metadata, title = _split_extinf(line)
+            pending_headers = {}
             continue
-        if line.startswith("#"):
+        if line.startswith("#EXTVLCOPT:"):
+            option = line[len("#EXTVLCOPT:"):]
+            key, separator, value = option.partition("=")
+            if separator:
+                normalized = key.strip().casefold()
+                # Only standard playback request headers are retained. No cookies,
+                # authorization tokens, or arbitrary Kodi properties are imported.
+                if normalized == "http-referrer" and _valid_http_url(value):
+                    pending_headers["Referer"] = value.strip()
+                elif normalized == "http-user-agent" and value.strip():
+                    pending_headers["User-Agent"] = value.strip()[:512]
             continue
-        if metadata is None:
+        if line.startswith("#") or metadata is None:
             continue
 
         attrs = _attributes(metadata)
@@ -86,51 +95,56 @@ def parse_daddylive_event_playlist(text):
         url = line
         if _is_soccer_group(group) and title and _valid_http_url(url):
             event_title = title.strip()
-            channel_name = ""
+            # ZeroStreams prefixes titles with the category ("Soccer |").
+            event_title = re.sub(r"^Soccer\s*\|\s*", "", event_title, flags=re.I)
+            # Older DaddyLive rows append a source name in parentheses.
             channel_match = re.search(r"\(([^()]*)\)\s*$", event_title)
+            channel_name = ""
             if channel_match:
                 channel_name = channel_match.group(1).strip().lstrip("#").strip()
                 event_title = event_title[:channel_match.start()].strip()
+
+            provider = "ZeroStreams" if "zerostreams." in attrs.get("tvg-id", "").casefold() else "M3U externo"
+            source = provider
+            if channel_name:
+                source += " · " + channel_name
+            elif re.search(r"\bFeed\s+\d+\b", event_title, re.I):
+                feed = re.search(r"\bFeed\s+\d+\b", event_title, re.I).group(0)
+                source += " · " + feed
+
             if event_title:
-                source = "DaddyLive M3U"
-                if channel_name:
-                    source += " · " + channel_name
                 candidates.append({
                     "title": event_title,
                     "source_channel": source,
                     "url": url,
                     "status": "pending",
                     "availability": "unknown",
-                    "provider": "third_party_m3u",
+                    "legal_status": "unknown",
+                    "provider": "zerostreams_m3u" if provider == "ZeroStreams" else "third_party_m3u",
+                    "provider_validation_claim": attrs.get("x-stream-status", "not-stated"),
+                    "group": group,
                     "tvg_id": attrs.get("tvg-id", ""),
                     "tvg_logo": attrs.get("tvg-logo", ""),
+                    "http_headers": dict(pending_headers),
+                    "url_kind": "direct_candidate",
                 })
         metadata = None
         title = ""
+        pending_headers = {}
 
-    # A URL repeated under different event titles is ambiguous: the M3U metadata
-    # does not prove that it is the stream for any one of those fixtures. Keep the
-    # rows for diagnostics, but explicitly classify them as shared/ambiguous.
+    # Keep duplicate URLs, but do not claim that a shared feed belongs to one event.
     url_events = {}
     for candidate in candidates:
         identity = " ".join(_normalise_event_title(candidate.get("title", "")))
         url_events.setdefault(candidate["url"].casefold(), set()).add(identity)
-
     for candidate in candidates:
         owners = url_events.get(candidate["url"].casefold(), set())
         candidate["source_scope"] = "event" if len(owners) == 1 else "shared"
         candidate["source_scope_reason"] = (
-            "" if len(owners) == 1
-            else "La misma URL aparece asociada a varios eventos distintos en el M3U."
+            "" if len(owners) == 1 else
+            "La misma URL aparece asociada a varios eventos distintos en el M3U."
         )
     return candidates
-
-
-def _normalise_event_title(value):
-    """Stable token identity for comparing event labels attached to one URL."""
-    text = unicodedata.normalize("NFKD", str(value or ""))
-    text = "".join(char for char in text if not unicodedata.combining(char))
-    return re.findall(r"[a-z0-9]+", text.casefold())
 
 
 def _read_cache(cache_path):
@@ -143,13 +157,38 @@ def _read_cache(cache_path):
         return ""
 
 
+def _read_http_cache_metadata(cache_path):
+    try:
+        with open(cache_path + ".http.json", "r", encoding="utf-8") as stream:
+            value = json.load(stream)
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError, UnicodeError):
+        return {}
+
+
+def _write_http_cache_metadata(cache_path, values):
+    temporary = cache_path + ".http.json.tmp"
+    try:
+        with open(temporary, "w", encoding="utf-8") as stream:
+            json.dump(values, stream)
+        os.replace(temporary, cache_path + ".http.json")
+    except OSError:
+        try:
+            if os.path.exists(temporary):
+                os.remove(temporary)
+        except OSError:
+            pass
+
+
 def fetch_event_candidates(playlist_url, cache_path, timeout=10, force=False):
-    """Fetch a public M3U feed with a five-minute cache and stale-cache fallback."""
+    """Refresh every five minutes, use HTTP validators, and retain last good copy."""
     if not _valid_http_url(playlist_url):
         raise ValueError("La dirección de la lista externa no es HTTP/HTTPS válida.")
 
     cached_text = _read_cache(cache_path)
-    if cached_text and len(cached_text.encode("utf-8")) <= MAX_PLAYLIST_BYTES:
+    cache_valid = bool(cached_text and len(cached_text.encode("utf-8")) <= MAX_PLAYLIST_BYTES
+                       and cached_text.lstrip().startswith("#EXTM3U"))
+    if cache_valid:
         try:
             age = time.time() - os.path.getmtime(cache_path)
         except OSError:
@@ -157,16 +196,32 @@ def fetch_event_candidates(playlist_url, cache_path, timeout=10, force=False):
         if not force and age < CACHE_TTL_SECONDS:
             return parse_daddylive_event_playlist(cached_text)
 
-    request = Request(
-        playlist_url,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "application/vnd.apple.mpegurl, application/x-mpegURL, text/plain, */*",
-        },
-    )
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "application/vnd.apple.mpegurl, application/x-mpegURL, text/plain, */*",
+    }
+    validators = _read_http_cache_metadata(cache_path)
+    if cache_valid:
+        if validators.get("etag"):
+            headers["If-None-Match"] = validators["etag"]
+        if validators.get("last_modified"):
+            headers["If-Modified-Since"] = validators["last_modified"]
+
+    request = Request(playlist_url, headers=headers)
     try:
-        with urlopen(request, timeout=max(3, int(timeout or 10))) as response:
+        try:
+            response = urlopen(request, timeout=max(3, int(timeout or 10)))
+        except HTTPError as exc:
+            if exc.code == 304 and cache_valid:
+                os.utime(cache_path, None)
+                return parse_daddylive_event_playlist(cached_text)
+            raise
+        with response:
             payload = response.read(MAX_PLAYLIST_BYTES + 1)
+            new_validators = {
+                "etag": response.headers.get("ETag", ""),
+                "last_modified": response.headers.get("Last-Modified", ""),
+            }
         if len(payload) > MAX_PLAYLIST_BYTES:
             raise ValueError("La lista externa supera el límite de 5 MB.")
         text = payload.decode("utf-8-sig", "replace")
@@ -179,8 +234,9 @@ def fetch_event_candidates(playlist_url, cache_path, timeout=10, force=False):
         with open(temporary, "w", encoding="utf-8", newline="\n") as stream:
             stream.write(text)
         os.replace(temporary, cache_path)
+        _write_http_cache_metadata(cache_path, new_validators)
         return parse_daddylive_event_playlist(text)
     except Exception:
-        if cached_text and len(cached_text.encode("utf-8")) <= MAX_PLAYLIST_BYTES:
+        if cache_valid:
             return parse_daddylive_event_playlist(cached_text)
         raise
