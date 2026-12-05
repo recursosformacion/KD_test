@@ -22,7 +22,7 @@ HANDLE = -1
 PAGE_SIZE = 30
 
 # Source addresses are rendered only when explicitly enabled and authorized.
-MATCH_SOURCE_URLS_VISIBLE = true
+MATCH_SOURCE_URLS_VISIBLE = True
 
 STATUS_LABELS = {
     "active": "Activo",

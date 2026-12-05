@@ -2,6 +2,7 @@
 import unittest
 
 from resources.lib.match_schedule_ui import (
+    add_unmatched_source_items,
     add_unverified_source_items,
     add_verified_source_items,
 )
@@ -81,6 +82,17 @@ class MatchScheduleUiTests(unittest.TestCase):
         self.assertEqual(item.label2, authorized["url"])
         self.assertIn(authorized["url"], item.info["plot"])
         self.assertEqual(len(item.context), 1)
+
+    def test_unmatched_source_list_renders_without_name_error(self):
+        add_unmatched_source_items(
+            [self.source],
+            xbmcgui=FakeGui, xbmcplugin=self.plugin, handle=7,
+            action_url=fake_action_url,
+        )
+        handle, target, item, is_folder = self.plugin.items[0]
+        self.assertEqual(handle, 7)
+        self.assertFalse(is_folder)
+        self.assertNotIn(self.source["url"], item.info["plot"])
 
     def test_pending_event_never_displays_candidate_url(self):
         add_unverified_source_items(

@@ -6,6 +6,17 @@ playback remain in addon.py and their existing service modules.
 """
 
 
+def _add_item(xbmcgui, xbmcplugin, handle, target, label, plot,
+              is_folder=False, label2=None, playable=False, context_items=None):
+    item = xbmcgui.ListItem(label=label, label2=label2 or "")
+    item.setInfo("video", {"title": label, "plot": plot, "mediatype": "video"})
+    if playable:
+        item.setProperty("IsPlayable", "true")
+    if context_items:
+        item.addContextMenuItems(context_items)
+    xbmcplugin.addDirectoryItem(handle, target, item, isFolder=is_folder)
+
+
 def _may_show_url(source, show_source_urls):
     """Only show a URL when explicitly enabled and its rights status is authorized."""
     return bool(
@@ -25,7 +36,7 @@ def add_unmatched_source_items(sources, *, xbmcgui, xbmcplugin, handle, action_u
             ),
             (
                 "Evento publicado por una lista externa, todavía sin asociación "
-                "demostrable a un partido de ESPN.\\nProveedor: {}\\n"
+                "demostrable a un partido de ESPN.\nProveedor: {}\n"
                 "Estado: no verificado."
             ).format(source_label),
         )
@@ -42,7 +53,7 @@ def add_linear_source_items(groups, *, xbmcgui, xbmcplugin, handle, action_url,
             show_url = _may_show_url(source, show_source_urls)
             url = source.get("url") or ""
             plot = (
-                "{} vs {}\\n{}\\nCanal: {}\\n"
+                "{} vs {}\n{}\nCanal: {}\n"
                 "Esta dirección corresponde al canal lineal, no a una señal individual "
                 "del encuentro. Puede estar emitiendo otra programación aunque el "
                 "calendario anuncie este partido."
@@ -51,7 +62,7 @@ def add_linear_source_items(groups, *, xbmcgui, xbmcplugin, handle, action_url,
                 when, source_label,
             )
             if show_url:
-                plot += "\\nDirección autorizada del canal:\\n{}".format(url)
+                plot += "\nDirección autorizada del canal:\n{}".format(url)
             item = xbmcgui.ListItem(
                 label="[COLOR yellow]CANAL LINEAL · CANDIDATA SIN VERIFICAR[/COLOR] · {} · {}".format(
                     match.get("name") or "Partido", source_label
@@ -108,7 +119,7 @@ def add_unverified_source_items(groups, *, xbmcgui, xbmcplugin, handle, action_u
             item.setInfo("video", {
                 "title": "{} — {}".format(match.get("name") or "Partido", source_label),
                 "plot": (
-                    "{} vs {}\\n{}\\nFuente: {}\\n"
+                    "{} vs {}\n{}\nFuente: {}\n"
                     "El proveedor anuncia este evento. La disponibilidad no está verificada."
                 ).format(
                     match.get("home_team") or "", match.get("away_team") or "",
@@ -141,14 +152,14 @@ def add_verified_source_items(groups, *, xbmcgui, xbmcplugin, handle, action_url
                 label="{} · {}".format(match_label, source_label),
                 label2=url if show_url else "",
             )
-            plot = "{} vs {}\\n{}\\nFuente: {}".format(
+            plot = "{} vs {}\n{}\nFuente: {}".format(
                 match.get("home_team") or "",
                 match.get("away_team") or "",
                 match.get("kickoff_local") or "",
                 source.get("source_channel") or source_label,
             )
             if show_url:
-                plot += "\\nDirección autorizada de vídeo:\\n{}".format(url)
+                plot += "\nDirección autorizada de vídeo:\n{}".format(url)
             item.setInfo("video", {
                 "title": "{} — {}".format(match.get("name") or "Partido", source_label),
                 "plot": plot,
