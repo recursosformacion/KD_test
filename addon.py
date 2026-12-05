@@ -979,15 +979,14 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
                         log("No se pudo comprobar el canal deportivo {}: {}".format(
                             channel.get("name") or announced_channel, exc), xbmc.LOGDEBUG)
 
-        # Reuse previously verified discoveries from all scanner/manual origins,
-        # not just the Esport3 resolver. Recheck only candidates that identify both teams.
+        # Reuse previously verified discoveries without probing them again on
+        # every visit. Candidate discovery is a listing operation: the selected
+        # URL is checked once, immediately before playback, by play_stream_candidate().
+        # This avoids serial HEAD/GET requests blocking the match detail screen.
         try:
             saved_candidates = repo.list_stream_candidates(
                 category="FUTBOL", status="active", limit=2000
             )
-            # Saved candidates may have come from manual or Telegram discovery.
-            # Recheck public HTTP(S) candidates regardless of host; the quality checker
-            # rejects private-network destinations and unsafe redirects.
             playback_candidates = [
                 item for item in saved_candidates
                 if is_http_media_candidate_url(item.get("url"))
@@ -998,31 +997,13 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
                     if not url or url.casefold() in checked_urls:
                         continue
                     checked_urls.add(url.casefold())
-                    try:
-                        result = check_stream(url, timeout=config.get("timeout", 10))
-                        if (
-                            not result.get("ok")
-                            or result.get("availability") not in ("hls", "direct_stream")
-                            or not is_http_media_candidate_url(result.get("url") or url)
-                        ):
-                            repo.upsert_stream_candidate(
-                                url,
-                                title=saved.get("title") or "",
-                                source_channel=saved.get("source_channel") or "",
-                                category="FUTBOL",
-                                availability=result.get("availability") or "unavailable",
-                                error=result.get("error") or "La comprobación actual no confirma vídeo reproducible.",
-                            )
-                            continue
-                        candidates.append({
-                            "title": saved.get("title") or "",
-                            "source_channel": saved.get("source_channel") or "",
-                            "url": result.get("url") or url,
-                            "status": "active",
-                            "availability": result.get("availability"),
-                        })
-                    except Exception as exc:
-                        log("No se pudo revalidar una fuente guardada: {}".format(exc), xbmc.LOGDEBUG)
+                    candidates.append({
+                        "title": saved.get("title") or "",
+                        "source_channel": saved.get("source_channel") or "",
+                        "url": url,
+                        "status": "active",
+                        "availability": saved.get("availability") or "hls",
+                    })
         except Exception as exc:
             log("No se pudieron recuperar las fuentes de fútbol guardadas: {}".format(
                 exc), xbmc.LOGWARNING)
