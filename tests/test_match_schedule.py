@@ -17,6 +17,30 @@ class MatchScheduleTests(unittest.TestCase):
         candidate = {"title": "Barcelona vs PSG - live stream", "source_channel": "Football"}
         self.assertTrue(source_matches_event(candidate, self.match))
 
+    def test_does_not_match_opponents_by_a_shared_word_only(self):
+        match = {
+            "home_team": "FC Barcelona",
+            "away_team": "Real Sociedad",
+            "teams": ["FC Barcelona", "Real Sociedad"],
+        }
+        candidate = {
+            "title": "FC Barcelona vs Real Madrid - live",
+            "source_channel": "DaddyLive M3U",
+        }
+        self.assertFalse(source_matches_event(candidate, match))
+
+    def test_matches_complete_opponent_names(self):
+        match = {
+            "home_team": "FC Barcelona",
+            "away_team": "Real Sociedad",
+            "teams": ["FC Barcelona", "Real Sociedad"],
+        }
+        candidate = {
+            "title": "Barcelona vs Real Sociedad - live",
+            "source_channel": "Football",
+        }
+        self.assertTrue(source_matches_event(candidate, match))
+
     def test_barcelona_filter_excludes_other_club_with_barcelona_in_its_name(self):
         self.assertTrue(team_name_matches_filter("FC Barcelona", "Barcelona"))
         self.assertTrue(team_name_matches_filter("Barça", "FC Barcelona"))
