@@ -21,6 +21,7 @@ from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream
 from resources.lib.threecat_live import fetch_esport3_stream
 from resources.lib.quality_checker import check_stream
 from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, retain_future_broadcasts
+from resources.lib.official_broadcasters import official_broadcaster_page
 from resources.lib.sports_channel_catalog import fetch_sports_channels, channel_names_match, is_http_media_candidate_url
 from resources.lib.third_party_m3u import fetch_event_candidates
 from resources.lib.watchfooty_api import fetch_watchfooty_candidates
@@ -1098,6 +1099,24 @@ def show_match_schedule(team_only=False):
             ).format(when, channel_text),
             "mediatype": "video",
         })
+        official_items = []
+        for announced_channel in channels:
+            official = official_broadcaster_page(announced_channel)
+            if official and official["url"] not in {
+                entry[1].split("url=")[-1] for entry in official_items
+            }:
+                official_items.append((
+                    "Abrir {} (web oficial)".format(official["label"]),
+                    "RunPlugin({})".format(action_url(
+                        "open_external_candidate",
+                        url=official["url"],
+                        title=official["label"],
+                        legal="authorized",
+                    )),
+                ))
+        if official_items:
+            item.addContextMenuItems(official_items)
+
         xbmcplugin.addDirectoryItem(
             HANDLE,
             action_url(
