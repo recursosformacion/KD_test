@@ -116,10 +116,20 @@ https://media.example/shared.m3u8
             [row["source_scope"] for row in candidates],
             ["shared", "shared"],
         )
+        # The same URL can serve several fixtures. It belongs in each
+        # matching fixture's list, but must not leak into unrelated matches.
         self.assertEqual(
-            matching_unverified_candidates(self.match, candidates),
-            [],
-            "A shared URL must not be presented as a stream for a specific fixture",
+            [row["title"] for row in matching_unverified_candidates(self.match, candidates)],
+            ["Barcelona vs PSG"],
+        )
+        other_match = {
+            "home_team": "Real Madrid",
+            "away_team": "Sevilla",
+            "teams": ["Real Madrid", "Sevilla"],
+        }
+        self.assertEqual(
+            [row["title"] for row in matching_unverified_candidates(other_match, candidates)],
+            ["Real Madrid vs Sevilla"],
         )
 
     def test_unique_event_url_remains_available(self):
