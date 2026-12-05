@@ -146,18 +146,41 @@ def team_name_matches_filter(team_name, team_filter):
     return bool(wanted and actual and wanted == actual)
 
 
+def _team_identity_matches(team_name, haystack):
+    """Require the full team identity; a shared token such as 'Real' is insufficient."""
+    words = _normalise_words(team_name)
+    words.difference_update(("fc", "cf", "ac", "club", "the", "de", "del", "and"))
+
+    if not words:
+        return False
+
+    # Handle common provider/scoreboard aliases without weakening ordinary names.
+    if "barcelona" in words or words == {"barca"}:
+        return bool({"barcelona", "barca"} & haystack)
+    if {"paris", "saint", "germain"}.issubset(words):
+        return {"paris", "saint", "germain"}.issubset(haystack) or "psg" in haystack
+    if {"manchester", "united"}.issubset(words):
+        return {"manchester", "united"}.issubset(haystack) or "manutd" in haystack
+
+    return words.issubset(haystack)
+
+
 def source_matches_event(candidate, match):
-    """Associate only when source metadata identifies both opponents."""
+    """Associate a source only when its metadata identifies both complete opponents."""
     haystack = _normalise_words("{} {}".format(
         candidate.get("title", ""), candidate.get("source_channel", "")
     ))
-    home = _team_match_terms(match.get("home_team") or "")
-    away = _team_match_terms(match.get("away_team") or "")
-    if not home or not away:
+    home_name = match.get("home_team") or ""
+    away_name = match.get("away_team") or ""
+    if not home_name or not away_name:
         teams = match.get("teams") or []
         if len(teams) >= 2:
-            home, away = _team_match_terms(teams[0]), _team_match_terms(teams[1])
-    return bool(home and away and (home & haystack) and (away & haystack))
+            home_name, away_name = teams[0], teams[1]
+    return bool(
+        home_name and away_name
+        and _team_identity_matches(home_name, haystack)
+        and _team_identity_matches(away_name, haystack)
+    )
 
 
 
