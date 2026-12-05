@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.28" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.29" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.28: corrige perfiles geográficos TOTS de 3Cat y conserva la separación entre canales lineales y señales específicas de partido.</news>
+    <news>0.10.29: usa el reproductor oficial directo de Teledeporte y prioriza la variante regional CATALUNYA de 3Cat.</news>
   </extension>
 </addon>
