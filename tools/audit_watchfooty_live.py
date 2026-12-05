@@ -10,33 +10,39 @@ from urllib.request import Request, urlopen
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from resources.lib.watchfooty_api import API_URL, parse_watchfooty_matches
+from resources.lib.watchfooty_api import API_URLS, parse_watchfooty_matches
 from resources.lib.threecat_live import fetch_esport3_stream
 
 
 def _fetch_date(date_value):
-    url = API_URL + '?' + urlencode({'date': date_value})
-    request = Request(url, headers={
-        'User-Agent': 'MatchFinder-Live-Audit/1.1',
-        'Accept': 'application/json',
-    })
-    with urlopen(request, timeout=20) as response:
-        status = getattr(response, 'status', 200)
-        content_type = response.headers.get('Content-Type', '')
-        raw = response.read(4 * 1024 * 1024 + 1)
-    if status != 200:
-        raise RuntimeError('WatchFooty API HTTP {}'.format(status))
-    if len(raw) > 4 * 1024 * 1024:
-        raise RuntimeError('WatchFooty response exceeds 4 MiB')
-    if 'json' not in content_type.casefold():
-        raise RuntimeError('Unexpected Content-Type: {}'.format(content_type))
-    payload = json.loads(raw.decode('utf-8-sig'))
-    if isinstance(payload, dict):
-        payload = payload.get('matches') or payload.get('data') or []
-    if not isinstance(payload, list):
-        raise RuntimeError('Expected a JSON array or matches/data wrapper')
-    return payload, content_type
-
+    last_error = None
+    for api_url in API_URLS:
+        url = api_url + '?' + urlencode({'date': date_value})
+        request = Request(url, headers={
+            'User-Agent': 'MatchFinder-Live-Audit/1.1',
+            'Accept': 'application/json',
+            'Referer': 'https://www.watchfooty.top/',
+        })
+        try:
+            with urlopen(request, timeout=20) as response:
+                status = getattr(response, 'status', 200)
+                content_type = response.headers.get('Content-Type', '')
+                raw = response.read(4 * 1024 * 1024 + 1)
+            if status != 200:
+                raise RuntimeError('WatchFooty API HTTP {}'.format(status))
+            if len(raw) > 4 * 1024 * 1024:
+                raise RuntimeError('WatchFooty response exceeds 4 MiB')
+            if 'json' not in content_type.casefold():
+                raise RuntimeError('Unexpected Content-Type: {}'.format(content_type))
+            payload = json.loads(raw.decode('utf-8-sig'))
+            if isinstance(payload, dict):
+                payload = payload.get('matches') or payload.get('data') or []
+            if not isinstance(payload, list):
+                raise RuntimeError('Expected a JSON array or matches/data wrapper')
+            return payload, content_type, url
+        except Exception as exc:
+            last_error = exc
+    raise RuntimeError('All WatchFooty API mirrors failed: {}'.format(last_error))
 
 def _audit_official_esport3():
     """Check official CCMA HLS; report geo restrictions without masking other audits."""
@@ -67,10 +73,10 @@ def main():
     all_matches = []
     content_types = set()
     for date_value in dates:
-        rows, content_type = _fetch_date(date_value)
+        rows, content_type, source_url = _fetch_date(date_value)
         content_types.add(content_type)
         all_matches.extend(rows)
-        print('Date {}: {} matches'.format(date_value, len(rows)))
+        print('Date {}: {} matches via {}'.format(date_value, len(rows), source_url))
 
     # De-duplicate API rows by provider match identifier, preserving the
     # original response objects so the importer is tested against real data.
