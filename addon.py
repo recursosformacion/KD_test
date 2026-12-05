@@ -17,7 +17,7 @@ from resources.lib.catalog_sources import CatalogRegistry
 from resources.lib.classifier import CATEGORIES, CATEGORY_LABELS, TOPICS
 from resources.lib.config import load_config
 from resources.lib.easyproxy import EasyProxyError, resolve_video_url, check_resolved_stream
-from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates, matching_unverified_candidates, broadcast_matches_event, broadcast_stream_matches_event
+from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates, matching_unverified_candidates, candidates_without_event_match, broadcast_matches_event, broadcast_stream_matches_event
 from resources.lib.threecat_live import fetch_esport3_stream
 from resources.lib.quality_checker import check_stream
 from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, retain_future_broadcasts
@@ -480,7 +480,7 @@ def show_candidate_url(url, title="Fuente de vídeo"):
     if not url:
         notify("Esta fuente no tiene una dirección de vídeo.", icon=xbmcgui.NOTIFICATION_WARNING)
         return
-    xbmcgui.Dialog().ok(title, url)
+    xbmcgui.Dialog().textviewer(title, url)
 
 
 def toggle_favorite(identifier):
@@ -1196,7 +1196,8 @@ def show_match_schedule(team_only=False):
             if source.get("legal_status") == "unauthorized":
                 source_status = "[COLOR red]ROJO · NO AUTORIZADA · SOLO PRUEBAS[/COLOR]"
             item = xbmcgui.ListItem(
-                label="{} · {} · {}".format(source_status, match_label, source_label)
+                label="{} · {} · {}".format(source_status, match_label, source_label),
+                label2=source.get("url") or "URL no disponible",
             )
             item.setInfo("video", {
                 "title": "{} — {}".format(match.get("name") or "Partido", source_label),
@@ -1248,7 +1249,10 @@ def show_match_schedule(team_only=False):
         )
         for source in sources:
             source_label = source.get("title") or source.get("source_channel") or "Fuente directa"
-            item = xbmcgui.ListItem(label="{} · {}".format(match_label, source_label))
+            item = xbmcgui.ListItem(
+                label="{} · {}".format(match_label, source_label),
+                label2=source.get("url") or "URL no disponible",
+            )
             item.setInfo("video", {
                 "title": "{} — {}".format(match.get("name") or "Partido", source_label),
                 "plot": "{} vs {}\\n{}\\nFuente: {}\\nDirección de vídeo comprobada:\\n{}".format(
@@ -1284,16 +1288,19 @@ def show_match_schedule(team_only=False):
 
     # Keep generic league feeds and shared URLs visible instead of silently
     # discarding them when they cannot be tied to one ESPN fixture.
-    unmatched_external_candidates = [
-        row for row in external_candidates
-        if not any(matching_unverified_candidates(match, [row]) for match in matches)
-    ]
+    unmatched_external_candidates = (
+        candidates_without_event_match(external_candidates, matches)
+        if not team_only else []
+    )
     if unmatched_external_candidates:
         for source in unmatched_external_candidates[:100]:
             source_label = source.get("source_channel") or "ZeroStreams"
-            item = xbmcgui.ListItem(label="[COLOR yellow]NO VERIFICADA · SIN ASOCIAR[/COLOR] · {} · {}".format(
-                source.get("title") or "Feed", source_label
-            ))
+            item = xbmcgui.ListItem(
+                label="[COLOR yellow]NO VERIFICADA · SIN ASOCIAR[/COLOR] · {} · {}".format(
+                    source.get("title") or "Feed", source_label
+                ),
+                label2=source.get("url") or "URL no disponible",
+            )
             item.setInfo("video", {
                 "title": source.get("title") or source_label,
                 "plot": (
