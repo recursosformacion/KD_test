@@ -2,6 +2,7 @@
 import unittest
 
 from resources.lib.match_schedule_ui import (
+    add_fixture_items,
     add_unmatched_source_items,
     add_unverified_source_items,
     add_verified_source_items,
@@ -59,6 +60,45 @@ class MatchScheduleUiTests(unittest.TestCase):
             "legal_status": "unknown",
         }
         self.plugin = FakePlugin()
+
+
+    def test_fixture_agenda_renders_folder_with_match_identity(self):
+        count = add_fixture_items(
+            [self.match],
+            xbmcgui=FakeGui,
+            xbmcplugin=self.plugin,
+            handle=7,
+            action_url=fake_action_url,
+            team_only=True,
+            today_only=True,
+            add_item=lambda label, target, is_folder=False: self.plugin.items.append(
+                (7, target, FakeListItem(label=label), is_folder)
+            ),
+        )
+
+        self.assertEqual(count, 1)
+        handle, target, item, is_folder = self.plugin.items[0]
+        self.assertEqual(handle, 7)
+        self.assertIn("match_detail", target)
+        self.assertIn("Barcelona", item.label)
+        self.assertTrue(is_folder)
+
+    def test_fixture_agenda_shows_empty_message(self):
+        count = add_fixture_items(
+            [],
+            xbmcgui=FakeGui,
+            xbmcplugin=self.plugin,
+            handle=7,
+            action_url=fake_action_url,
+            today_only=True,
+            add_item=lambda label, target, is_folder=False: self.plugin.items.append(
+                (7, target, FakeListItem(label=label), is_folder)
+            ),
+        )
+
+        self.assertEqual(count, 0)
+        self.assertIn("No hay partidos de hoy", self.plugin.items[0][2].label)
+        self.assertFalse(self.plugin.items[0][3])
 
     def test_source_url_hidden_by_default(self):
         add_verified_source_items(
