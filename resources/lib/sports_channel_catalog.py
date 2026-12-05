@@ -66,23 +66,50 @@ def channel_names_match(schedule_name, catalogue_name):
 
 
 def parse_sports_playlist(text):
-    """Parse direct HTTP(S) entries; skip plugin links and entries needing VLC headers."""
+    """Parse HTTP(S) sports entries and retain standard VLC HTTP request headers.
+
+    Arbitrary KODIPROP directives are not translated: they can describe inputstream
+    configuration that must be handled separately. Standard Referer/User-Agent
+    directives are safe to pass through to Kodi as URL request headers.
+    """
     rows = []
     pending_name = ""
-    needs_headers = False
+    pending_headers = {}
+    unsupported_properties = False
     for raw in str(text or "").splitlines():
         line = raw.strip()
         if line.startswith("#EXTINF:"):
             pending_name = line.rsplit(",", 1)[-1].strip()
-            lowered = line.casefold()
-            needs_headers = "http-user-agent=" in lowered or "http-referrer=" in lowered
-        elif line.startswith("#EXTVLCOPT:") or line.startswith("#KODIPROP:"):
-            needs_headers = True
+            pending_headers = {}
+            unsupported_properties = False
+        elif line.startswith("#EXTVLCOPT:"):
+            option = line[len("#EXTVLCOPT:"):]
+            key, separator, value = option.partition("=")
+            if separator:
+                key = key.strip().casefold()
+                value = value.strip()
+                if key == "http-referrer" and value.startswith(("http://", "https://")):
+                    pending_headers["Referer"] = value
+                elif key == "http-user-agent" and value:
+                    pending_headers["User-Agent"] = value[:512]
+                elif key.startswith("http-"):
+                    # Unknown HTTP options may change request semantics; don't
+                    # silently drop them and pretend the feed is equivalent.
+                    unsupported_properties = True
+        elif line.startswith("#KODIPROP:"):
+            unsupported_properties = True
         elif line and not line.startswith("#") and pending_name:
-            if not needs_headers and line.lower().startswith(("http://", "https://")):
-                rows.append({"name": pending_name, "url": line, "source": "iptv-org"})
+            if (not unsupported_properties
+                    and line.lower().startswith(("http://", "https://"))):
+                rows.append({
+                    "name": pending_name,
+                    "url": line,
+                    "source": "iptv-org",
+                    "http_headers": dict(pending_headers),
+                })
             pending_name = ""
-            needs_headers = False
+            pending_headers = {}
+            unsupported_properties = False
     return rows
 
 
