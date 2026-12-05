@@ -161,84 +161,15 @@ def browse_category(category, country="", region="", topic="", page=0):
         render_channel_page=_render_channel_page,
     )
 def _render_channel_page(repo, category="", country="", region="", topic="", favorites_only=False, page=0):
-    offset = page * PAGE_SIZE
-    rows = repo.query_channels(
-        category=category or None,
-        country=country or None,
-        region=region or None,
-        topic=topic or None,
-        favorites_only=favorites_only,
-        playable_only=not favorites_only,
-        limit=PAGE_SIZE + 1,
-        offset=offset,
+    from resources.lib.channel_list_ui import render_channel_page
+    render_channel_page(
+        repo, category, country, region, topic, favorites_only, page,
+        page_size=PAGE_SIZE,
+        add_item=add_item,
+        action_url=action_url,
+        end_directory=lambda: xbmcplugin.endOfDirectory(HANDLE),
+        channel_label=_channel_label,
     )
-    has_next = len(rows) > PAGE_SIZE
-    page_rows = rows[:PAGE_SIZE]
-
-    if not page_rows and page == 0 and category == "FUTBOL":
-        add_item("No hay partidos verificados ahora — Actualizar ahora", action_url("scan"), is_folder=False)
-        xbmcplugin.endOfDirectory(HANDLE)
-        return
-
-    if page > 0:
-        add_item(
-            "← Página anterior",
-            action_url(
-                "favorites" if favorites_only else "browse",
-                category=category,
-                country=country,
-                region=region,
-                topic=topic,
-                page=page - 1,
-            ),
-            is_folder=True,
-        )
-
-    for ch in page_rows:
-        ctx = [
-            (
-                "Quitar de favoritos" if ch.get("is_favorite") else "Añadir a favoritos",
-                "RunPlugin({})".format(action_url("toggle_fav", identifier=ch["identifier"])),
-            ),
-            (
-                "Cambiar categoría",
-                "RunPlugin({})".format(action_url("change_cat", identifier=ch["identifier"])),
-            ),
-        ]
-        if ch.get("stream_url"):
-            add_item(
-                _channel_label(ch),
-                action_url("play", identifier=ch["identifier"]),
-                is_folder=False,
-                thumb=ch.get("tvg_logo", ""),
-                is_playable=True,
-                context_items=ctx,
-            )
-        else:
-            add_item(
-                _channel_label(ch),
-                action_url("channel_menu", identifier=ch["identifier"]),
-                is_folder=False,
-                thumb=ch.get("tvg_logo", ""),
-                context_items=ctx,
-            )
-
-    if has_next:
-        add_item(
-            "Página siguiente →",
-            action_url(
-                "favorites" if favorites_only else "browse",
-                category=category,
-                country=country,
-                region=region,
-                topic=topic,
-                page=page + 1,
-            ),
-            is_folder=True,
-        )
-    xbmcplugin.endOfDirectory(HANDLE)
-
-
 def play_channel(identifier):
     repo = repository()
     ch = repo.get_channel(identifier)
