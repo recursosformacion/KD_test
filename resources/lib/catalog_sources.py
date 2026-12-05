@@ -3,8 +3,14 @@
 import hashlib
 import json
 import re
+import time
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+
+_COUNTRIES_CACHE = {"ts": 0.0, "data": None}
+_COUNTRY_M3U_CACHE = {}  # code -> (ts, m3u_text)
+COUNTRIES_CACHE_TTL = 1800
+COUNTRY_M3U_CACHE_TTL = 600
 
 from resources.lib.classifier import classify_channel, expand_search_terms, normalize_category
 from resources.lib.utils import log
@@ -122,6 +128,9 @@ class IPTVOrgSource(CatalogSource):
     name = "iptv-org"
 
     def list_countries(self, timeout=10):
+        now = time.monotonic()
+        if _COUNTRIES_CACHE["data"] is not None and (now - _COUNTRIES_CACHE["ts"]) < COUNTRIES_CACHE_TTL:
+            return list(_COUNTRIES_CACHE["data"])
         try:
             data = json.loads(_http_get_text(IPTV_ORG_COUNTRIES_URL, timeout=timeout))
             countries = [
@@ -133,7 +142,10 @@ class IPTVOrgSource(CatalogSource):
                 for c in data
                 if c.get("code") and c.get("name")
             ]
-            return sorted(countries, key=lambda c: c["name"])
+            sorted_countries = sorted(countries, key=lambda c: c["name"])
+            _COUNTRIES_CACHE["ts"] = now
+            _COUNTRIES_CACHE["data"] = sorted_countries
+            return list(sorted_countries)
         except Exception as exc:
             log("No se pudo descargar lista de países IPTV-org: {}".format(exc))
             return list(FALLBACK_COUNTRIES)
@@ -146,12 +158,18 @@ class IPTVOrgSource(CatalogSource):
         if not country_code:
             return []
         code = country_code.strip().lower()
-        url = IPTV_ORG_COUNTRY_M3U_URL.format(code=code)
-        try:
-            text = _http_get_text(url, timeout=timeout)
-        except Exception as exc:
-            log("Error descargando catálogo IPTV-org ({}): {}".format(code, exc))
-            return []
+        now = time.monotonic()
+        cached = _COUNTRY_M3U_CACHE.get(code)
+        if cached and (now - cached[0]) < COUNTRY_M3U_CACHE_TTL:
+            text = cached[1]
+        else:
+            url = IPTV_ORG_COUNTRY_M3U_URL.format(code=code)
+            try:
+                text = _http_get_text(url, timeout=timeout)
+                _COUNTRY_M3U_CACHE[code] = (now, text)
+            except Exception as exc:
+                log("Error descargando catálogo IPTV-org ({}): {}".format(code, exc))
+                return []
 
         items = parse_m3u_catalog(
             text,

@@ -18,6 +18,7 @@ WEB_PLATFORM_HOSTS = (
 NEWS_PRESS_HOSTS = (
     "mundodeportivo.com", "marca.com", "as.com", "sport.es", "euro-football.ru",
     "goal.com", "transfermarkt.com", "transfermarkt.es",
+    "roobet.com", "rainbet.com", "brahma777.co",
 )
 
 

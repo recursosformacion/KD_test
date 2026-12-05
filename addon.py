@@ -3,9 +3,6 @@
 import os
 import sys
 import webbrowser
-
-# Must be set before any module imports asyncio (see telegram_client.py).
-sys.modules["_asyncio"] = None
 from urllib.parse import parse_qsl, urlencode
 
 import xbmc
@@ -13,28 +10,15 @@ import xbmcaddon
 import xbmcgui
 import xbmcplugin
 
-from resources.lib.catalog_sources import CatalogRegistry
 from resources.lib.classifier import CATEGORIES, CATEGORY_LABELS, TOPICS
 from resources.lib.config import load_config
-from resources.lib.easyproxy import EasyProxyError, resolve_video_url, check_resolved_stream
-from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates, matching_unverified_candidates, candidates_without_event_match, broadcast_matches_event, broadcast_stream_matches_event, team_name_matches_filter
-from resources.lib.threecat_live import fetch_esport3_stream
-from resources.lib.quality_checker import check_stream
-from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, retain_future_broadcasts
-from resources.lib.official_broadcasters import official_broadcaster_page
-from resources.lib.sports_channel_catalog import fetch_sports_channels, channel_names_match, is_http_media_candidate_url
-from resources.lib.third_party_m3u import fetch_event_candidates, is_known_stale_source
-from resources.lib.watchfooty_api import fetch_watchfooty_candidates
-from resources.lib.m3u_writer import write_m3u
-from resources.lib.national_tv import fetch_spanish_national_channels, fetch_spanish_radio_channels
-from resources.lib.qr_helper import generate_qr_png
-from resources.lib.scanner import run_scan
 from resources.lib.storage.channel_repository import ChannelRepository
-from resources.lib.telegram_client import TelegramError, TelegramSource
 from resources.lib.utils import log
 
-ADDON = xbmcaddon.Addon()
-HANDLE = int(sys.argv[1])
+# Refreshed on every run() call so <reuselanguageinvoker>true</reuselanguageinvoker>
+# never reuses a stale plugin handle or outdated add-on settings.
+ADDON = None
+HANDLE = -1
 PAGE_SIZE = 30
 
 STATUS_LABELS = {
@@ -130,6 +114,8 @@ def football_menu():
 
 def export_catalog_m3us(refresh=False):
     """Refresh Spanish free-to-air catalogues if requested and write TV/Radio separately."""
+    from resources.lib.m3u_writer import write_m3u
+    from resources.lib.national_tv import fetch_spanish_national_channels, fetch_spanish_radio_channels
     config = load_config(ADDON)
     repo = ChannelRepository(config["channel_db_path"])
     if refresh:
@@ -355,6 +341,8 @@ def play_channel(identifier):
 
 def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy=False, legal_status="unknown", url_kind="unknown", referer="", user_agent=""):
     """Validate media candidates; do not pretend player pages are direct media URLs."""
+    from resources.lib.easyproxy import EasyProxyError, resolve_video_url, check_resolved_stream
+    from resources.lib.quality_checker import check_stream
     if url_kind == "player_page":
         notify("Es una página de reproductor externa, no una dirección multimedia directa. No se puede reproducir como HLS desde MatchFinder.", icon=xbmcgui.NOTIFICATION_WARNING)
         xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
@@ -534,6 +522,7 @@ def _select_country(registry, timeout=10, allow_worldwide=True):
 
 
 def explore_worldwide(preset_category="", ask_query=False):
+    from resources.lib.catalog_sources import CatalogRegistry
     config = load_config(ADDON)
     registry = CatalogRegistry()
 
@@ -765,6 +754,26 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
 
 def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
     """Show fixtures, an isolated unmatched-source list, or one fixture detail."""
+    from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, retain_future_broadcasts
+    from resources.lib.match_schedule import (
+        broadcast_matches_event,
+        broadcast_stream_matches_event,
+        candidates_without_event_match,
+        fetch_upcoming_matches,
+        matching_stream_candidates,
+        matching_unverified_candidates,
+        team_name_matches_filter,
+    )
+    from resources.lib.official_broadcasters import official_broadcaster_page
+    from resources.lib.quality_checker import check_stream
+    from resources.lib.sports_channel_catalog import (
+        channel_names_match,
+        fetch_sports_channels,
+        is_http_media_candidate_url,
+    )
+    from resources.lib.third_party_m3u import fetch_event_candidates, is_known_stale_source
+    from resources.lib.threecat_live import fetch_esport3_stream
+    from resources.lib.watchfooty_api import fetch_watchfooty_candidates
     config = load_config(ADDON)
     club = config.get("football_club") or "FC Barcelona"
     # Keep the complete club identity. team_name_matches_filter normalizes FC/CF aliases.
@@ -1432,6 +1441,7 @@ def show_invites():
         os.path.dirname(config["channel_db_path"]),
         "invite_qr_{}.png".format(inv["invite_hash"][:10]),
     )
+    from resources.lib.qr_helper import generate_qr_png
     generated = generate_qr_png(inv["url"], qr_path)
     if generated:
         dialog = _QRInviteDialog(generated, inv["url"], inv.get("source_channel", ""))
@@ -1523,6 +1533,7 @@ def discover_channels_interactive():
     except ValueError:
         min_subscribers = config.get("min_subscribers", 5000)
 
+    from resources.lib.telegram_client import TelegramError, TelegramSource
     progress = xbmcgui.DialogProgress()
     progress.create("MatchFinder", "Buscando canales (mín. {} suscriptores)…".format(min_subscribers))
     client = None
@@ -1696,6 +1707,8 @@ def manage_channels():
 
 
 def scan(channels_override=None, refresh_tdt_radios=False):
+    from resources.lib.scanner import run_scan
+    from resources.lib.telegram_client import TelegramError
     config = load_config(ADDON)
     if not config["api_id"] or not config["api_hash"] or not config["phone"]:
         notify("Configura api_id, api_hash y teléfono en Ajustes.", icon=xbmcgui.NOTIFICATION_WARNING)
@@ -1793,6 +1806,9 @@ def show_m3u_location():
 
 
 def run():
+    global ADDON, HANDLE
+    ADDON = xbmcaddon.Addon()
+    HANDLE = int(sys.argv[1]) if len(sys.argv) > 1 else -1
     params = {}
     if len(sys.argv) > 2 and sys.argv[2]:
         params = dict(parse_qsl(sys.argv[2].lstrip("?")))
