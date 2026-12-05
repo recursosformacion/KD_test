@@ -65,6 +65,21 @@ def main():
 
     if not candidates:
         raise SystemExit("Feed reachable but no football event candidates were parsed")
+    if not associated:
+        print("First ESPN fixtures:")
+        for match in matches[:20]:
+            print("  ESPN: {} vs {}".format(
+                match.get("home_team") or "", match.get("away_team") or ""
+            ))
+        print("First feed event titles:")
+        for title in dict.fromkeys(str(row.get("title") or "") for row in candidates):
+            print("  FEED: {}".format(title))
+            if len(set(str(row.get("title") or "") for row in candidates)) >= 20 and title == list(dict.fromkeys(str(row.get("title") or "") for row in candidates))[19]:
+                break
+        raise SystemExit(
+            "No DaddyLive event metadata matches the current ESPN fixture list; "
+            "the feed is stale or its team naming is incompatible."
+        )
     print("PASS: metadata audit completed; no candidate URL was probed.")
 
 
