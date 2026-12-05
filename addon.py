@@ -754,6 +754,7 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
         add_verified_source_items,
     )
     from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, is_spanish_channel, retain_future_broadcasts
+    from resources.lib.event_sources import EventSourceRegistry
     from resources.lib.match_schedule import (
         broadcast_matches_event,
         broadcast_stream_matches_event,
@@ -786,11 +787,36 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
     )
     progress.create("MatchFinder", initial_message)
     try:
-        matches = fetch_upcoming_matches(
+        source_registry = EventSourceRegistry()
+        source_registry.register(
+            "espn_fixtures",
+            "fixture",
+            lambda **kwargs: fetch_upcoming_matches(**kwargs),
+        )
+        source_registry.register(
+            "tvevents_broadcasts",
+            "broadcast",
+            lambda **kwargs: fetch_spanish_broadcasts(**kwargs),
+        )
+        fixture_collection = source_registry.collect(
+            "fixture",
             team_filter=team_filter,
             timeout=10,
             cache_dir=os.path.dirname(config["channel_db_path"]),
         )
+        matches = fixture_collection.records
+        for diagnostic in fixture_collection.diagnostics:
+            log(
+                "Fuente {}: estado={}, recibidos={}, aceptados={}, {} ms{}".format(
+                    diagnostic["provider_id"],
+                    diagnostic["status"],
+                    diagnostic["received"],
+                    diagnostic["accepted"],
+                    diagnostic["elapsed_ms"],
+                    " · " + diagnostic["error"] if diagnostic["error"] else "",
+                ),
+                xbmc.LOGWARNING if diagnostic["status"] == "error" else xbmc.LOGINFO,
+            )
         # Enforce the selected club locally as a second guard.
         if team_only:
             matches = [
@@ -893,16 +919,26 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
             os.path.dirname(config["channel_db_path"]),
             "spanish_broadcasts.json",
         )
-        try:
-            broadcasts = fetch_spanish_broadcasts(
-                cache_path=broadcast_cache,
-                timeout=config.get("timeout", 10),
-                team_filter=team_filter,
-                include_all_channels=True,
+        broadcast_collection = source_registry.collect(
+            "broadcast",
+            cache_path=broadcast_cache,
+            timeout=config.get("timeout", 10),
+            team_filter=team_filter,
+            include_all_channels=True,
+        )
+        broadcasts = broadcast_collection.records
+        for diagnostic in broadcast_collection.diagnostics:
+            log(
+                "Fuente {}: estado={}, recibidos={}, aceptados={}, {} ms{}".format(
+                    diagnostic["provider_id"],
+                    diagnostic["status"],
+                    diagnostic["received"],
+                    diagnostic["accepted"],
+                    diagnostic["elapsed_ms"],
+                    " · " + diagnostic["error"] if diagnostic["error"] else "",
+                ),
+                xbmc.LOGWARNING if diagnostic["status"] == "error" else xbmc.LOGINFO,
             )
-        except Exception as exc:
-            broadcasts = []
-            log("No se pudo consultar la asociación de emisiones españolas: {}".format(exc), xbmc.LOGWARNING)
 
         scheduled_cache = os.path.join(
             os.path.dirname(config["channel_db_path"]),
