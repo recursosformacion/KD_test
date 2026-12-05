@@ -41,6 +41,61 @@ class MatchScheduleTests(unittest.TestCase):
         }
         self.assertTrue(source_matches_event(candidate, match))
 
+    def test_watchfooty_matches_structured_teams_and_kickoff(self):
+        candidate = {
+            "provider": "watchfooty_api",
+            "event_home": "Barcelona",
+            "event_away": "PSG",
+            "event_timestamp": "2026-12-04T20:05:00Z",
+            "title": "Fixture metadata",
+            "source_channel": "WatchFooty API",
+        }
+        match = dict(
+            self.match,
+            kickoff_utc="2026-12-04T20:00:00Z",
+        )
+        self.assertTrue(source_matches_event(candidate, match))
+
+    def test_watchfooty_allows_reversed_home_away_order(self):
+        candidate = {
+            "provider": "watchfooty_api",
+            "event_home": "Paris Saint-Germain",
+            "event_away": "FC Barcelona",
+            "event_timestamp": "2026-12-04T20:00:00Z",
+        }
+        match = dict(self.match, kickoff_utc="2026-12-04T20:00:00Z")
+        self.assertTrue(source_matches_event(candidate, match))
+
+    def test_watchfooty_rejects_wrong_opponent_even_if_title_claims_match(self):
+        candidate = {
+            "provider": "watchfooty_api",
+            "event_home": "Barcelona",
+            "event_away": "Chelsea",
+            "event_timestamp": "2026-12-04T20:00:00Z",
+            "title": "Barcelona vs PSG",
+        }
+        match = dict(self.match, kickoff_utc="2026-12-04T20:00:00Z")
+        self.assertFalse(source_matches_event(candidate, match))
+
+    def test_watchfooty_rejects_same_teams_on_different_kickoff(self):
+        candidate = {
+            "provider": "watchfooty_api",
+            "event_home": "Barcelona",
+            "event_away": "PSG",
+            "event_timestamp": "2026-12-05T20:00:00Z",
+        }
+        match = dict(self.match, kickoff_utc="2026-12-04T20:00:00Z")
+        self.assertFalse(source_matches_event(candidate, match))
+
+    def test_watchfooty_requires_timestamps_for_fixture_association(self):
+        candidate = {
+            "provider": "watchfooty_api",
+            "event_home": "Barcelona",
+            "event_away": "PSG",
+        }
+        match = dict(self.match, kickoff_utc="2026-12-04T20:00:00Z")
+        self.assertFalse(source_matches_event(candidate, match))
+
     def test_barcelona_filter_excludes_other_club_with_barcelona_in_its_name(self):
         self.assertTrue(team_name_matches_filter("FC Barcelona", "Barcelona"))
         self.assertTrue(team_name_matches_filter("Barça", "FC Barcelona"))
