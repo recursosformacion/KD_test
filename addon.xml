@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.42" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.43" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -14,6 +14,6 @@
     <reuselanguageinvoker>true</reuselanguageinvoker>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.42: portabilidad completa para Kodi sobre Android/LineageOS en Raspberry Pi (StartAndroidActivity para enlaces externos y fallback seguro de rutas Windows).</news>
+    <news>0.10.43: permite asociar una misma URL candidata a varios partidos cuando coincide con cada encuentro; deduplica solo dentro de cada partido.</news>
   </extension>
 </addon>
