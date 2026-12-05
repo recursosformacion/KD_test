@@ -32,6 +32,40 @@ class MatchScheduleTests(unittest.TestCase):
         }
         self.assertFalse(source_matches_event(candidate, match))
 
+    def test_matches_real_provider_abbreviations_for_known_clubs(self):
+        cases = [
+            ("Borussia Mönchengladbach", "M'gladbach"),
+            ("Manchester City", "Man City"),
+            ("Manchester United", "Man Utd"),
+            ("Nottingham Forest", "Nottingham"),
+            ("New England Revolution", "New England"),
+            ("Sporting Lisbon", "Sporting CP"),
+        ]
+        for scoreboard_name, provider_name in cases:
+            with self.subTest(scoreboard_name=scoreboard_name):
+                match = {
+                    "home_team": scoreboard_name,
+                    "away_team": "Chelsea",
+                    "teams": [scoreboard_name, "Chelsea"],
+                }
+                candidate = {
+                    "title": "{} vs Chelsea".format(provider_name),
+                    "source_channel": "ZeroStreams",
+                }
+                self.assertTrue(source_matches_event(candidate, match))
+
+    def test_alias_matching_does_not_match_generic_shared_tokens(self):
+        match = {
+            "home_team": "Manchester City",
+            "away_team": "Real Sociedad",
+            "teams": ["Manchester City", "Real Sociedad"],
+        }
+        candidate = {
+            "title": "Manchester United vs Real Madrid",
+            "source_channel": "ZeroStreams",
+        }
+        self.assertFalse(source_matches_event(candidate, match))
+
     def test_matches_complete_opponent_names(self):
         match = {
             "home_team": "FC Barcelona",
