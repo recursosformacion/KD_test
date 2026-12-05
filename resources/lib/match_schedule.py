@@ -460,8 +460,21 @@ def broadcast_stream_matches_event(broadcast, match, max_kickoff_delta_seconds=1
     return delta <= max_kickoff_delta_seconds
 
 
+def _mark_stale_live_matches_completed(matches, now_ts=None):
+    """Turn stale ESPN state=in rows into completed fixtures after four hours."""
+    if now_ts is None:
+        now_ts = datetime.now(timezone.utc).timestamp()
+    for match in matches or []:
+        if str(match.get("state") or "").casefold() != "in":
+            continue
+        kickoff_ts = _parse_timestamp_seconds(match.get("kickoff_utc"))
+        if kickoff_ts is not None and now_ts - kickoff_ts > 4 * 60 * 60:
+            match["state"] = "post"
+    return matches
+
+
 def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8, cache_dir=None):
-    """Fetch upcoming/live matches; identical league/month requests are cached for one hour."""
+    """Fetch upcoming/live matches; identical league/month requests are cached for three minutes."""
     target_leagues = list(leagues or DEFAULT_LEAGUES)
     all_matches = []
     with ThreadPoolExecutor(max_workers=min(6, len(target_leagues) or 1)) as pool:
@@ -476,13 +489,7 @@ def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8, cache_dir=No
     # ESPN's monthly endpoint may retain state=in after a match has ended,
     # especially when a stale cache is used during a provider outage. A
     # football fixture cannot reasonably remain live four hours after kickoff.
-    now_ts = datetime.now(timezone.utc).timestamp()
-    for match in all_matches:
-        if str(match.get("state") or "").casefold() != "in":
-            continue
-        kickoff_ts = _parse_timestamp_seconds(match.get("kickoff_utc"))
-        if kickoff_ts is not None and now_ts - kickoff_ts > 4 * 60 * 60:
-            match["state"] = "post"
+    _mark_stale_live_matches_completed(all_matches)
 
     # Retain live games and every not-yet-started fixture in the queried window.
     all_matches = [
