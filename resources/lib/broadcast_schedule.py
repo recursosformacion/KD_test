@@ -161,7 +161,7 @@ def fetch_spanish_broadcasts(cache_path=None, timeout=10, team_filter="", includ
     request = Request(
         API_URL,
         headers={
-            "User-Agent": "MatchFinder-Kodi/0.10.31",
+            "User-Agent": "MatchFinder-Kodi/0.10.33",
             "Accept": "application/json",
         },
     )
