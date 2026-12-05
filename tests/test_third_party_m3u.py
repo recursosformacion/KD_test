@@ -64,6 +64,29 @@ https://media.example/shared.m3u8
         candidates = parse_daddylive_event_playlist(playlist)
         self.assertEqual(len(candidates), 2)
         self.assertNotEqual(candidates[0]["title"], candidates[1]["title"])
+        self.assertEqual(
+            [row["source_scope"] for row in candidates],
+            ["shared", "shared"],
+        )
+        self.assertEqual(
+            matching_unverified_candidates(self.match, candidates),
+            [],
+            "A shared URL must not be presented as a stream for a specific fixture",
+        )
+
+    def test_unique_event_url_remains_available(self):
+        playlist = """#EXTM3U
+#EXTINF:-1 group-title="ALL SOCCER EVENTS",FC Barcelona vs Paris Saint-Germain (Feed A)
+https://media.example/barcelona-psg.m3u8
+#EXTINF:-1 group-title="ALL SOCCER EVENTS",Real Madrid vs Sevilla (Feed B)
+https://media.example/real-sevilla.m3u8
+"""
+        candidates = parse_daddylive_event_playlist(playlist)
+        self.assertEqual([row["source_scope"] for row in candidates], ["event", "event"])
+        self.assertEqual(
+            [row["url"] for row in matching_unverified_candidates(self.match, candidates)],
+            ["https://media.example/barcelona-psg.m3u8"],
+        )
 
 
 if __name__ == "__main__":
