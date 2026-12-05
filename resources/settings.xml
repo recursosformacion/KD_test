@@ -120,7 +120,7 @@
       <group id="third_party_group">
         <setting id="third_party_events_url" type="string" label="30051" help="">
           <level>0</level>
-          <default/>
+          <default>https://raw.githubusercontent.com/Zer0Spce/ZeroStreams/main/playlist.m3u</default>
           <constraints><allowempty>true</allowempty></constraints>
           <control type="edit" format="string">
             <heading>30051</heading>
