@@ -107,3 +107,12 @@ La auditoría en vivo de Esport3 debe comprobar que la URL elegida devuelve real
 
 
 El acceso contextual de Teledeporte apunta al reproductor lineal oficial `https://www.rtve.es/play/videos/directo/canales-lineales/tdp/`, verificado en la página de directos de RTVE. La programación que aparece en ese reproductor puede cambiar; por tanto sigue clasificado como canal lineal y no como URL individual del partido.
+
+
+## Auditoría en vivo de fuentes candidatas (5-12-2026)
+
+La lista que estaba configurada por defecto, `jamie-203/daddylivehd-m3u/daddylive-events.m3u8`, no es actual. Su último commit del fichero de eventos es del **21-09-2025**. La auditoría ejecutada desde GitHub Actions descargó el contenido actual del repositorio y comparó sus 714 filas con 113 encuentros actuales de ESPN: encontró 292 URL distintas, 638 filas marcadas como compartidas/ambiguas y **0 encuentros actuales con candidato asociado**. Los títulos del M3U corresponden a otra jornada/temporada. Por eso MatchFinder 0.10.30 deja de usarla como valor predeterminado y la omite incluso si quedó guardada en los ajustes de una instalación anterior. El campo de fuente externa sigue disponible para introducir otra lista que sí esté actualizada.
+
+No se deben confundir las 76 filas con URL única con 76 emisiones válidas: ninguna coincidió con los 113 encuentros actuales y no se solicitó ninguna de esas URL. Esta auditoría solo comprobó metadatos; no hizo peticiones a los servidores de vídeo.
+
+**Validación de código:** 107 pruebas, compilación Python y validación XML superadas en GitHub Actions. WatchFooty continúa sin resolver por DNS desde el runner; 3Cat devuelve un bloqueo geográfico HTTP 403 desde GitHub Actions. No se ha certificado reproducción en el Kodi/Raspberry del usuario.
