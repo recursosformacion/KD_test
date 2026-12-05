@@ -1,6 +1,10 @@
 import unittest
 
-from resources.lib.event_sources import (\n    EventSourceRegistry,\n    create_event_source_registry,\n    log_source_diagnostics,\n)
+from resources.lib.event_sources import (
+    EventSourceRegistry,
+    create_event_source_registry,
+    log_source_diagnostics,
+)
 
 
 class EventSourceRegistryTests(unittest.TestCase):
