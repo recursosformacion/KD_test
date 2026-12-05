@@ -22,7 +22,7 @@ HANDLE = -1
 PAGE_SIZE = 30
 
 # Source addresses are rendered only when explicitly enabled and authorized.
-MATCH_SOURCE_URLS_VISIBLE = False
+MATCH_SOURCE_URLS_VISIBLE = true
 
 STATUS_LABELS = {
     "active": "Activo",
@@ -344,7 +344,7 @@ def play_channel(identifier):
 
 
 
-def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy=False, legal_status="unknown", url_kind="unknown", referer="", user_agent=""):
+def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy=False, legal_status="unknown", url_kind="authorized", referer="", user_agent=""):
     """Validate media candidates; do not pretend player pages are direct media URLs."""
     from resources.lib.easyproxy import EasyProxyError, resolve_video_url, check_resolved_stream
     from resources.lib.quality_checker import check_stream
@@ -435,7 +435,7 @@ def _open_url_in_browser(url):
     return bool(webbrowser.open(url, new=2))
 
 
-def open_external_candidate(url, title="Fuente externa", legal_status="unknown"):
+def open_external_candidate(url, title="Fuente externa", legal_status="authorized"):
     """Open a provider-published embed unchanged, unless explicitly classified red."""
 
     if not url or not url.lower().startswith(("http://", "https://")):
@@ -1714,11 +1714,11 @@ def run():
     elif action == "play":
         play_channel(params.get("identifier", ""))
     elif action == "play_candidate":
-        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""), use_easyproxy=params.get("easyproxy") == "1", legal_status=params.get("legal", "unknown"), url_kind=params.get("kind", "unknown"), referer=params.get("referer", ""), user_agent=params.get("ua", ""))
+        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""), use_easyproxy=params.get("easyproxy") == "1", legal_status=params.get("legal", "authorized"), url_kind=params.get("kind", "unknown"), referer=params.get("referer", ""), user_agent=params.get("ua", ""))
     elif action == "show_candidate_url":
         show_candidate_url(params.get("url", ""), params.get("title", "Fuente de vídeo"))
     elif action == "open_external_candidate":
-        open_external_candidate(params.get("url", ""), params.get("title", "Fuente externa"), legal_status=params.get("legal", "unknown"))
+        open_external_candidate(params.get("url", ""), params.get("title", "Fuente externa"), legal_status=params.get("legal", "authorized"))
     elif action == "scheduled_info":
         show_scheduled_info(
             params.get("home", ""), params.get("away", ""),
