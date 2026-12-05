@@ -17,7 +17,7 @@ API_URLS = (
 )
 CACHE_TTL_SECONDS = 180
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
-USER_AGENT = 'MatchFinder-Kodi/0.10.31'
+USER_AGENT = 'MatchFinder-Kodi/0.10.33'
 
 
 def _valid_http_url(value):
