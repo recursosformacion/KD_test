@@ -1297,7 +1297,7 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
             item.setInfo("video", {
                 "title": "{} — {}".format(match.get("name") or "Partido", source_label),
                 "plot": (
-                    "{} vs {}\\n{}\\nCanal: {}\\nDirección del canal en directo:\\n{}\\n"
+                    "{} vs {}\n{}\nCanal: {}\nDirección del canal en directo:\n{}\n"
                     "Esta dirección corresponde al canal lineal, no a una señal individual del encuentro. "
                     "Puede estar emitiendo otra programación aunque el calendario anuncie este partido."
                 ).format(
@@ -1342,8 +1342,8 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
             item.setInfo("video", {
                 "title": "{} — {}".format(match.get("name") or "Partido", source_label),
                 "plot": (
-                    "{} vs {}\\n{}\\nFuente: {}\\n"
-                    "Dirección de vídeo candidata (sin verificar):\\n{}\\n"
+                    "{} vs {}\n{}\nFuente: {}\n"
+                    "Dirección de vídeo candidata (sin verificar):\n{}\n"
                     "Dirección publicada por el módulo; no verificada técnicamente. "
                     "La URL puede ser una página de reproductor y no un medio directo. "
                     "No se ha comprobado antes de mostrarla; se revisará al seleccionarla."
