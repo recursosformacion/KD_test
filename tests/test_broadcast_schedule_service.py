@@ -56,5 +56,41 @@ class BroadcastScheduleServiceTests(unittest.TestCase):
         )
 
 
+    def test_filter_keeps_only_pending_schedule_rows_without_duplicate_groups(self):
+        from resources.lib.broadcast_schedule_service import filter_visible_scheduled_broadcasts
+
+        scheduled = [
+            {"id": "1", "home_team": "Home A", "away_team": "Away A",
+             "kickoff_utc": "2026-12-05T18:00Z", "schedule_state": "scheduled"},
+            {"id": "2", "home_team": "Home B", "away_team": "Away B",
+             "kickoff_utc": "2026-12-05T19:00Z", "schedule_state": "precheck"},
+            {"id": "3", "home_team": "Home C", "away_team": "Away C",
+             "kickoff_utc": "2026-12-05T20:00Z", "schedule_state": "complete"},
+        ]
+        playable = [(dict(scheduled[0]), [{"url": "not-inspected"}])]
+        unverified = [(dict(scheduled[1]), [{"url": "also-not-inspected"}])]
+
+        visible = filter_visible_scheduled_broadcasts(scheduled, playable, unverified)
+
+        self.assertEqual([row["id"] for row in visible], [])
+
+    def test_filter_can_limit_scheduled_rows_to_selected_fixture(self):
+        from resources.lib.broadcast_schedule_service import filter_visible_scheduled_broadcasts
+
+        scheduled = [
+            {"id": "1", "home_team": "Home A", "away_team": "Away A",
+             "kickoff_utc": "2026-12-05T18:00Z", "schedule_state": "scheduled"},
+            {"id": "2", "home_team": "Home B", "away_team": "Away B",
+             "kickoff_utc": "2026-12-05T19:00Z", "schedule_state": "awaiting_stream"},
+        ]
+        selected = dict(scheduled[1])
+
+        visible = filter_visible_scheduled_broadcasts(
+            scheduled, selected_match=selected,
+        )
+
+        self.assertEqual([row["id"] for row in visible], ["2"])
+
+
 if __name__ == "__main__":
     unittest.main()
