@@ -63,6 +63,10 @@ def parse_espn_scoreboard(payload, league_label=""):
         local_dt = _parse_utc_to_local(kickoff_utc)
         status_type = (event.get("status") or {}).get("type") or {}
         state = (status_type.get("state") or "").lower()  # pre, in, post
+        # ESPN can leave a stale state=in in cached/monthly responses after
+        # the event has actually completed. Its explicit completion flag wins.
+        if status_type.get("completed") is True:
+            state = "post"
         detail = (status_type.get("shortDetail") or status_type.get("description") or "").strip()
 
         competitors = ((event.get("competitions") or [{}])[0].get("competitors") or [])
@@ -94,7 +98,7 @@ def parse_espn_scoreboard(payload, league_label=""):
     return matches
 
 
-MATCH_SCHEDULE_CACHE_TTL_SECONDS = 3600
+MATCH_SCHEDULE_CACHE_TTL_SECONDS = 180
 
 
 def _read_league_cache(cache_path):
@@ -469,6 +473,17 @@ def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8, cache_dir=No
             all_matches.extend(fut.result())
 
     # Do not show completed fixtures from the monthly calendar.
+    # ESPN's monthly endpoint may retain state=in after a match has ended,
+    # especially when a stale cache is used during a provider outage. A
+    # football fixture cannot reasonably remain live four hours after kickoff.
+    now_ts = datetime.now(timezone.utc).timestamp()
+    for match in all_matches:
+        if str(match.get("state") or "").casefold() != "in":
+            continue
+        kickoff_ts = _parse_timestamp_seconds(match.get("kickoff_utc"))
+        if kickoff_ts is not None and now_ts - kickoff_ts > 4 * 60 * 60:
+            match["state"] = "post"
+
     # Retain live games and every not-yet-started fixture in the queried window.
     all_matches = [
         match for match in all_matches
