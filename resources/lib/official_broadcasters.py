@@ -12,7 +12,7 @@ OFFICIAL_CHANNEL_PAGES = (
     (("esport3", "3cat esport3", "esport 3"), "3Cat Esport3",
      "https://www.3cat.cat/3cat/directes/esport3/"),
     (("teledeporte", "tdp"), "RTVE Teledeporte",
-     "https://www.rtve.es/play/teledeporte/"),
+     "https://www.rtve.es/play/videos/directo/canales-lineales/tdp/"),
     (("tv3", "3cat tv3"), "3Cat TV3",
      "https://www.3cat.cat/3cat/directes/tv3/"),
 )
