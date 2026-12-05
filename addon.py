@@ -301,36 +301,21 @@ def show_candidate_url(url, title="Fuente de vídeo"):
 
 
 def toggle_favorite(identifier):
-    repo = repository()
-    ch = repo.get_channel(identifier)
-    if not ch:
-        return
-    updated = repo.set_favorite(identifier, not ch.get("is_favorite"))
-    notify("Añadido a favoritos." if updated["is_favorite"] else "Quitado de favoritos.")
-    xbmc.executebuiltin("Container.Refresh")
+    from resources.lib.channel_management_ui import toggle_favorite as apply_favorite
+    apply_favorite(
+        repository(), identifier, notify,
+        lambda: xbmc.executebuiltin("Container.Refresh"),
+    )
 
 
 def change_category_dialog(identifier):
-    repo = repository()
-    ch = repo.get_channel(identifier)
-    if not ch:
-        return
-    cat_labels = [CATEGORY_LABELS[c] for c in CATEGORIES]
-    chosen = xbmcgui.Dialog().select(
-        "Categoría para {}".format(ch.get("display_name") or identifier),
-        cat_labels,
+    from resources.lib.channel_management_ui import change_category_dialog as render_category_dialog
+    render_category_dialog(
+        repository(), identifier, CATEGORIES, CATEGORY_LABELS, TOPICS,
+        lambda heading, options: xbmcgui.Dialog().select(heading, options),
+        notify,
+        lambda: xbmc.executebuiltin("Container.Refresh"),
     )
-    if chosen < 0:
-        return
-    new_cat = CATEGORIES[chosen]
-    new_topic = None
-    if new_cat == "OTRAS":
-        t_idx = xbmcgui.Dialog().select("Temática", list(TOPICS))
-        if t_idx >= 0:
-            new_topic = TOPICS[t_idx]
-    repo.set_category(identifier, new_cat, topic=new_topic, lock=True)
-    notify("Categoría actualizada a {}.".format(CATEGORY_LABELS[new_cat]))
-    xbmc.executebuiltin("Container.Refresh")
 
 
 # --- Worldwide exploration & search (any country, language, category, topic) ---
