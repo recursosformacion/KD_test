@@ -145,5 +145,61 @@ class MatchScheduleUiTests(unittest.TestCase):
         self.assertNotIn(self.source["url"], item.label)
 
 
+    def test_scheduled_broadcast_renders_official_page_as_platform_not_media(self):
+        from resources.lib.match_schedule_ui import add_scheduled_broadcast_items
+
+        row = {
+            "home_team": "FC Barcelona",
+            "away_team": "Girona",
+            "kickoff_local": "20:00",
+            "schedule_state": "scheduled",
+            "channels": ["TV3 (ESP)", "Canal extranjero", "TV3 (ESP)"],
+        }
+        count = add_scheduled_broadcast_items(
+            [row],
+            xbmcgui=FakeGui,
+            xbmcplugin=self.plugin,
+            handle=7,
+            action_url=lambda action, **params: action + ":" + str(params.get("url") or ""),
+            official_broadcaster_page=lambda name: (
+                {"url": "https://official.example/player", "label": "TV3"}
+                if name == "TV3 (ESP)" else None
+            ),
+            is_spanish_channel=lambda name: name.endswith("(ESP)"),
+        )
+
+        self.assertEqual(count, 1)
+        handle, target, item, is_folder = self.plugin.items[0]
+        self.assertEqual(handle, 7)
+        self.assertIn("open_external_candidate", target)
+        self.assertIn("web oficial", item.label)
+        self.assertIn("no equivale a una URL directa", item.info["plot"])
+        self.assertFalse(is_folder)
+
+    def test_scheduled_broadcast_without_spanish_emitter_shows_information_row(self):
+        from resources.lib.match_schedule_ui import add_scheduled_broadcast_items
+
+        row = {
+            "home_team": "FC Barcelona",
+            "away_team": "Girona",
+            "kickoff_local": "20:00",
+            "schedule_state": "scheduled",
+            "channels": ["Foreign Sports"],
+        }
+        count = add_scheduled_broadcast_items(
+            [row],
+            xbmcgui=FakeGui,
+            xbmcplugin=self.plugin,
+            handle=7,
+            action_url=fake_action_url,
+            official_broadcaster_page=lambda _name: None,
+            is_spanish_channel=lambda _name: False,
+        )
+
+        self.assertEqual(count, 1)
+        self.assertIn("Sin emisor en España anunciado", self.plugin.items[0][2].label)
+        self.assertFalse(self.plugin.items[0][3])
+
+
 if __name__ == "__main__":
     unittest.main()
