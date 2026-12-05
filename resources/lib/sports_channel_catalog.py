@@ -82,7 +82,7 @@ def parse_sports_playlist(text):
             pending_name = line.rsplit(",", 1)[-1].strip()
             pending_headers = {}
             unsupported_properties = False
-            for key, value in re.findall(r'([\\w-]+)="([^"]*)"', line.split(",", 1)[0]):
+            for key, value in re.findall(r'([\w-]+)="([^"]*)"', line.split(",", 1)[0]):
                 key = key.casefold()
                 if key == "http-referrer" and value.startswith(("http://", "https://")):
                     pending_headers["Referer"] = value
