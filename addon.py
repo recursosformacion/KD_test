@@ -1155,52 +1155,61 @@ def show_match_schedule(team_only=False, match_id=""):
         away = row.get("away_team") or "Visitante"
         when = row.get("kickoff_local") or "Hora por confirmar"
         channels = row.get("channels") or []
-        channel_text = ", ".join(str(channel) for channel in channels) or "Canal por confirmar"
-        label = "{} · {} · {} - {}".format(state_label, when, home, away)
-        item = xbmcgui.ListItem(label=label)
-        item.setInfo("video", {
-            "title": "{} - {}".format(home, away),
-            "plot": (
-                "Encuentro anunciado; todavía no hay una dirección de vídeo "
-                "comprobada.\nFecha: {}\nCanales anunciados: {}\n"
-                "La búsqueda de una emisión debe empezar 15 minutos antes. "
-                "Todavía no hay una dirección de vídeo localizada; por tanto, "
-                "esta entrada no representa una comprobación de reproducción."
-            ).format(when, channel_text),
-            "mediatype": "video",
-        })
-        official_items = []
-        official_urls = set()
-        for announced_channel in channels:
-            official = official_broadcaster_page(announced_channel)
-            if official and official["url"] not in official_urls:
-                official_urls.add(official["url"])
-                official_items.append((
-                    "Abrir {} (web oficial)".format(official["label"]),
-                    "RunPlugin({})".format(action_url(
-                        "open_external_candidate",
-                        url=official["url"],
-                        title=official["label"],
-                        legal="authorized",
-                    )),
-                ))
-        if official_items:
-            item.addContextMenuItems(official_items)
+        if not channels:
+            add_item(
+                "{} · {} · {} - {} · Canal por confirmar".format(state_label, when, home, away),
+                action_url(
+                    "scheduled_info", home=home, away=away, when=when,
+                    channels="Canal por confirmar", state=state_label,
+                    team="1" if team_only else "",
+                ),
+                is_folder=False,
+            )
+            continue
 
-        xbmcplugin.addDirectoryItem(
-            HANDLE,
-            action_url(
-                "scheduled_info",
-                home=home,
-                away=away,
-                when=when,
-                channels=channel_text,
-                state=state_label,
-                team="1" if team_only else "",
-            ),
-            item,
-            isFolder=False,
-        )
+        # A match detail page lists each announced broadcaster separately.
+        # Its official destination is opened only when the user selects that channel.
+        seen_official = set()
+        for announced_channel in channels:
+            channel_name = str(announced_channel).strip()
+            if not channel_name:
+                continue
+            official = official_broadcaster_page(channel_name)
+            if official and official.get("url"):
+                key = official["url"].casefold()
+                if key in seen_official:
+                    continue
+                seen_official.add(key)
+                target = action_url(
+                    "open_external_candidate",
+                    url=official["url"],
+                    title=official.get("label") or channel_name,
+                    legal="authorized",
+                )
+                suffix = " · abrir web oficial"
+            else:
+                target = action_url(
+                    "scheduled_info", home=home, away=away, when=when,
+                    channels=channel_name, state=state_label,
+                    team="1" if team_only else "",
+                )
+                suffix = " · sin enlace oficial configurado"
+            item = xbmcgui.ListItem(
+                label="{} · {} · {} - {} · {}{}".format(
+                    state_label, when, home, away, channel_name, suffix
+                )
+            )
+            item.setInfo("video", {
+                "title": "{} — {}".format(home + " - " + away, channel_name),
+                "plot": (
+                    "Canal anunciado para el encuentro.\n"
+                    "Partido: {} - {}\nFecha: {}\nCanal: {}\n"
+                    "La dirección oficial abre la plataforma del operador; "
+                    "no equivale a una URL directa de vídeo."
+                ).format(home, away, when, channel_name),
+                "mediatype": "video",
+            })
+            xbmcplugin.addDirectoryItem(HANDLE, target, item, isFolder=False)
 
     # Los canales lineales se ofrecen como canales, nunca como streams propios del partido.
     for match, sources in linear_grouped[:100]:
