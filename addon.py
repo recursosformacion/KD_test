@@ -763,8 +763,8 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
             self.close()
 
 
-def show_match_schedule(team_only=False, match_id=""):
-    """Show fixtures first; opening a fixture lists its announced channels and source URLs."""
+def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
+    """Show fixtures, an isolated unmatched-source list, or one fixture detail."""
     config = load_config(ADDON)
     club = config.get("football_club") or "FC Barcelona"
     # Keep the complete club identity. team_name_matches_filter normalizes FC/CF aliases.
@@ -773,7 +773,11 @@ def show_match_schedule(team_only=False, match_id=""):
     progress = xbmcgui.DialogProgress()
     progress.create("MatchFinder", "Comprobando partidos con emisiones disponibles…")
     try:
-        matches = fetch_upcoming_matches(team_filter=team_filter, timeout=10)
+        matches = fetch_upcoming_matches(
+            team_filter=team_filter,
+            timeout=10,
+            cache_dir=os.path.dirname(config["channel_db_path"]),
+        )
         # Enforce the selected club locally as a second guard.
         if team_only:
             matches = [
@@ -1094,6 +1098,47 @@ def show_match_schedule(team_only=False, match_id=""):
 
     # First screen: one folder per fixture, never one row per channel.
     # This keeps match identity separate from the channels announced for it.
+    if unmatched_only:
+        # Keep feeds that cannot be tied to a fixture in their own screen.
+        # They must never leak into an individual match's channel detail.
+        unmatched = candidates_without_event_match(external_candidates, matches)
+        for source in unmatched[:200]:
+            source_label = source.get("source_channel") or "Fuente externa"
+            item = xbmcgui.ListItem(
+                label="[COLOR yellow]SIN ASOCIAR · NO VERIFICADA[/COLOR] · {} · {}".format(
+                    source.get("title") or "Feed", source_label
+                ),
+                label2=source.get("url") or "URL no disponible",
+            )
+            item.setInfo("video", {
+                "title": source.get("title") or source_label,
+                "plot": "Fuente externa sin asociación demostrable a un partido de la agenda.\nURL publicada:\n{}".format(
+                    source.get("url") or ""
+                ),
+                "mediatype": "video",
+            })
+            item.setProperty("IsPlayable", "true")
+            item.addContextMenuItems([
+                ("Mostrar dirección de vídeo", "RunPlugin({})".format(
+                    action_url("show_candidate_url", url=source.get("url", ""), title=source_label)
+                )),
+            ])
+            xbmcplugin.addDirectoryItem(
+                HANDLE,
+                action_url(
+                    "play_candidate", url=source.get("url", ""),
+                    title=source.get("title") or source_label,
+                    source=source_label, legal="unknown", kind="direct_candidate",
+                    referer=(source.get("http_headers") or {}).get("Referer", ""),
+                    ua=(source.get("http_headers") or {}).get("User-Agent", ""),
+                ),
+                item, isFolder=False,
+            )
+        if not unmatched:
+            add_item("No hay fuentes externas sin asociar.", action_url("schedule"), is_folder=False)
+        xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
+        return
+
     if not match_id:
         for match in matches[:200]:
             home = match.get("home_team") or "Local"
@@ -1113,6 +1158,13 @@ def show_match_schedule(team_only=False, match_id=""):
                 ),
                 is_folder=True,
             )
+        if not team_only and external_candidates:
+            if candidates_without_event_match(external_candidates, matches):
+                add_item(
+                    "Fuentes de terceros sin asociar a un partido",
+                    action_url("unmatched_sources"),
+                    is_folder=True,
+                )
         if not matches:
             add_item("No hay partidos en la agenda consultada.", action_url("schedule", team="1" if team_only else ""), is_folder=False)
         xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
@@ -1348,53 +1400,6 @@ def show_match_schedule(team_only=False, match_id=""):
                     url=source.get("url", ""),
                     title=match.get("name") or source_label,
                     source=source.get("source_channel", ""),
-                ),
-                item,
-                isFolder=False,
-            )
-
-    # Keep generic league feeds and shared URLs visible instead of silently
-    # discarding them when they cannot be tied to one ESPN fixture.
-    unmatched_external_candidates = (
-        candidates_without_event_match(external_candidates, matches)
-        if not team_only else []
-    )
-    if unmatched_external_candidates:
-        for source in unmatched_external_candidates[:100]:
-            source_label = source.get("source_channel") or "ZeroStreams"
-            item = xbmcgui.ListItem(
-                label="[COLOR yellow]NO VERIFICADA · SIN ASOCIAR[/COLOR] · {} · {}".format(
-                    source.get("title") or "Feed", source_label
-                ),
-                label2=source.get("url") or "URL no disponible",
-            )
-            item.setInfo("video", {
-                "title": source.get("title") or source_label,
-                "plot": (
-                    "Candidata importada de la lista M3U dinámica de ZeroStreams.\\n"
-                    "No se ha podido asociar automáticamente a un partido de la agenda.\\n"
-                    "URL publicada:\\n{}\\nEstado técnico: pendiente de comprobar al seleccionar.\\n"
-                    "La marca de verificación del proveedor no equivale a una comprobación de MatchFinder."
-                ).format(source.get("url") or ""),
-                "mediatype": "video",
-            })
-            item.setProperty("IsPlayable", "true")
-            item.addContextMenuItems([
-                ("Mostrar dirección de vídeo", "RunPlugin({})".format(
-                    action_url("show_candidate_url", url=source.get("url", ""), title=source_label)
-                )),
-            ])
-            xbmcplugin.addDirectoryItem(
-                HANDLE,
-                action_url(
-                    "play_candidate",
-                    url=source.get("url", ""),
-                    title=source.get("title") or source_label,
-                    source=source_label,
-                    legal="unknown",
-                    kind="direct_candidate",
-                    referer=(source.get("http_headers") or {}).get("Referer", ""),
-                    ua=(source.get("http_headers") or {}).get("User-Agent", ""),
                 ),
                 item,
                 isFolder=False,
@@ -1844,6 +1849,8 @@ def run():
         show_match_schedule(team_only=params.get("team") == "1")
     elif action == "match_detail":
         show_match_schedule(team_only=params.get("team") == "1", match_id=params.get("match_id", ""))
+    elif action == "unmatched_sources":
+        show_match_schedule(unmatched_only=True)
     elif action == "refresh_tdt":
         scan(refresh_tdt_radios=True)
     elif action == "discover":
