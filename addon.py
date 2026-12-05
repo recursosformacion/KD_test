@@ -23,7 +23,7 @@ from resources.lib.quality_checker import check_stream
 from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, retain_future_broadcasts
 from resources.lib.official_broadcasters import official_broadcaster_page
 from resources.lib.sports_channel_catalog import fetch_sports_channels, channel_names_match, is_http_media_candidate_url
-from resources.lib.third_party_m3u import fetch_event_candidates
+from resources.lib.third_party_m3u import fetch_event_candidates, is_known_stale_source
 from resources.lib.watchfooty_api import fetch_watchfooty_candidates
 from resources.lib.m3u_writer import write_m3u
 from resources.lib.national_tv import fetch_spanish_national_channels, fetch_spanish_radio_channels
@@ -962,6 +962,12 @@ def show_match_schedule(team_only=False):
         # This is metadata ingestion only: no URL is probed until the user selects it.
         external_candidates = []
         external_playlist_url = config.get("third_party_events_url", "").strip()
+        if is_known_stale_source(external_playlist_url):
+            log(
+                "Se omite la lista DaddyLive archivada: su último commit de eventos es de 2025-09-21 y no coincide con los partidos actuales.",
+                xbmc.LOGWARNING,
+            )
+            external_playlist_url = ""
         if external_playlist_url:
             try:
                 external_cache = os.path.join(
