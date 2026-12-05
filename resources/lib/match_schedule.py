@@ -41,7 +41,10 @@ def _parse_utc_to_local(iso_text):
         return None
     if raw.endswith("Z"):
         raw = raw[:-1] + "+00:00"
-    dt = datetime.fromisoformat(raw)
+    try:
+        dt = datetime.fromisoformat(raw)
+    except (TypeError, ValueError, OverflowError):
+        return None
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone()
@@ -49,6 +52,8 @@ def _parse_utc_to_local(iso_text):
 
 def parse_espn_scoreboard(payload, league_label=""):
     """Parse ESPN soccer scoreboard JSON into normalized match dicts."""
+    if not isinstance(payload, dict):
+        return []
     league_name = (
         league_label
         or (payload.get("leagues") or [{}])[0].get("name")
@@ -87,11 +92,48 @@ def parse_espn_scoreboard(payload, league_label=""):
             "league": league_name,
             "kickoff_utc": kickoff_utc,
             "kickoff_local": local_dt.strftime("%d/%m %H:%M") if local_dt else "",
+            "kickoff_date": local_dt.strftime("%Y-%m-%d") if local_dt else "",
+            "kickoff_time": local_dt.strftime("%H:%M") if local_dt else "",
             "sort_key": local_dt.timestamp() if local_dt else 0.0,
             "state": state,
             "status_detail": detail,
         })
     return matches
+
+
+def local_date_value(moment=None):
+    """Return the device-local calendar date (YYYY-MM-DD) for a datetime or now."""
+    if moment is None:
+        moment = datetime.now().astimezone()
+    elif moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone().strftime("%Y-%m-%d")
+
+
+def match_local_date(match):
+    """Return the fixture's kickoff date in the device-local timezone."""
+    value = str((match or {}).get("kickoff_date") or "").strip()
+    if value:
+        return value
+    local_dt = _parse_utc_to_local((match or {}).get("kickoff_utc"))
+    return local_dt.strftime("%Y-%m-%d") if local_dt else ""
+
+
+def matches_on_local_date(matches, target_date=None):
+    """Keep fixtures played on target_date (today by default), using local time.
+
+    Matches that are still live are retained even when their local kickoff fell
+    on the previous day, so a fixture starting before midnight never disappears
+    from the "today" view while it is still being played.
+    """
+    wanted = str(target_date or local_date_value()).strip()
+    if not wanted:
+        return list(matches or [])
+    return [
+        match for match in matches or []
+        if str(match.get("state") or "").casefold() == "in"
+        or match_local_date(match) == wanted
+    ]
 
 
 MATCH_SCHEDULE_CACHE_TTL_SECONDS = 3600
@@ -228,7 +270,9 @@ def _team_identity_matches(team_name, haystack):
         return False
 
     # Handle common provider/scoreboard aliases without weakening ordinary names.
-    if "barcelona" in words or words == {"barca"}:
+    # Only a bare Barcelona identity is an alias; "Espanyol Barcelona" must still
+    # match both of its tokens and never be confused with FC Barcelona.
+    if words in ({"barcelona"}, {"barca"}):
         return bool({"barcelona", "barca"} & haystack)
     if {"paris", "saint", "germain"}.issubset(words):
         return {"paris", "saint", "germain"}.issubset(haystack) or "psg" in haystack
@@ -448,7 +492,11 @@ def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8, cache_dir=No
             for slug, label in target_leagues
         ]
         for fut in futures:
-            all_matches.extend(fut.result())
+            try:
+                all_matches.extend(fut.result())
+            except Exception as exc:
+                # One broken league must not hide the rest of the agenda.
+                log("No se pudo procesar una competición de ESPN: {}".format(exc))
 
     # Do not show completed fixtures from the monthly calendar.
     # Retain live games and every not-yet-started fixture in the queried window.

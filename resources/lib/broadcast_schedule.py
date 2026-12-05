@@ -37,6 +37,11 @@ def _is_spanish_channel(channel_name):
     return "espana" in normal or "spain" in normal
 
 
+def is_spanish_channel(channel_name):
+    """Public helper for the match detail screen."""
+    return _is_spanish_channel(channel_name)
+
+
 def _team_tokens(value):
     words = set(re.findall(r"[a-z0-9]+", _normalise(value)))
     words.difference_update(("fc", "cf", "ac", "club", "football", "futbol"))

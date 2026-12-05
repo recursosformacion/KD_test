@@ -9,6 +9,13 @@ import unicodedata
 
 
 OFFICIAL_CHANNEL_PAGES = (
+    (("dazn", "dazn 1", "dazn 2", "dazn 3", "dazn 4"), "DAZN España",
+     "https://www.dazn.com/es-ES/home"),
+    (("movistar plus", "m laliga", "m laliga 2", "m laliga 3",
+      "m liga de campeones", "m liga de campeones 2", "m deportes"), "Movistar Plus+",
+     "https://www.movistarplus.es/directo"),
+    (("amazon prime video", "prime video"), "Amazon Prime Video",
+     "https://www.primevideo.com/"),
     (("esport3", "3cat esport3", "esport 3"), "3Cat Esport3",
      "https://www.3cat.cat/3cat/directes/esport3/"),
     (("teledeporte", "tdp"), "RTVE Teledeporte",

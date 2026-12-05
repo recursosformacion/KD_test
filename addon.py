@@ -107,8 +107,10 @@ def radio_menu():
 def football_menu():
     config = load_config(ADDON)
     club = config.get("football_club") or "FC Barcelona"
-    add_item("Partidos de {}".format(club), action_url("schedule", team="1"), is_folder=True)
-    add_item("Todos los partidos", action_url("schedule"), is_folder=True)
+    add_item("Partidos de hoy · todas las competiciones", action_url("schedule", today="1"), is_folder=True)
+    add_item("Partidos de hoy de {}".format(club), action_url("schedule", team="1", today="1"), is_folder=True)
+    add_item("Próximos partidos de {}".format(club), action_url("schedule", team="1"), is_folder=True)
+    add_item("Toda la agenda del mes", action_url("schedule"), is_folder=True)
     xbmcplugin.endOfDirectory(HANDLE)
 
 
@@ -740,9 +742,9 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
             self.close()
 
 
-def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
-    """Show fixtures, an isolated unmatched-source list, or one fixture detail."""
-    from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, retain_future_broadcasts
+def show_match_schedule(team_only=False, match_id="", unmatched_only=False, today_only=False):
+    """Show fixtures (optionally today only), an unmatched-source list, or one fixture detail."""
+    from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, is_spanish_channel, retain_future_broadcasts
     from resources.lib.match_schedule import (
         broadcast_matches_event,
         broadcast_stream_matches_event,
@@ -750,6 +752,7 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
         fetch_upcoming_matches,
         matching_stream_candidates,
         matching_unverified_candidates,
+        matches_on_local_date,
         team_name_matches_filter,
     )
     from resources.lib.official_broadcasters import official_broadcaster_page
@@ -789,6 +792,11 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
                     if name
                 )
             ]
+        # The "today" view keeps only the device-local calendar day. The detail
+        # screen looks the fixture up in the complete agenda, so it never depends
+        # on the clock crossing midnight while a match is open.
+        if today_only and not match_id:
+            matches = matches_on_local_date(matches)
         # A detail screen must resolve and process only the requested fixture.
         # The ESPN month cache supplies its identity; all source lookups below are
         # then scoped to this one event instead of scanning the complete agenda.
@@ -818,14 +826,25 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
         # channel catalogues, external playlists or stream validators until a fixture
         # is opened. Kodi's Back navigation can then return to this list immediately.
         if not match_id and not unmatched_only:
+            xbmcplugin.setContent(HANDLE, "videos")
             for match in matches[:200]:
                 home = match.get("home_team") or "Local"
                 away = match.get("away_team") or "Visitante"
-                when = match.get("kickoff_local") or "Hora por confirmar"
-                state = "EN DIRECTO" if match.get("state") == "in" else when
-                label = "{} · {} — {}".format(
-                    state, match.get("league") or "Fútbol",
-                    match.get("name") or "{} - {}".format(home, away),
+                when = (
+                    match.get("kickoff_time" if today_only else "kickoff_local")
+                    or match.get("kickoff_local")
+                    or "Hora por confirmar"
+                )
+                if match.get("state") == "in":
+                    detail = str(match.get("status_detail") or "").strip()
+                    state = "EN DIRECTO{}".format(" · " + detail if detail else "")
+                else:
+                    state = when
+                label = "{} · {} · {} - {}".format(
+                    state,
+                    match.get("league") or "Fútbol",
+                    home,
+                    away,
                 )
                 add_item(
                     label,
@@ -833,13 +852,22 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
                         "match_detail",
                         match_id=match.get("id") or "",
                         team="1" if team_only else "",
+                        today="1" if today_only else "",
                     ),
                     is_folder=True,
                 )
             if not matches:
+                if today_only:
+                    message = "No hay partidos de hoy en las competiciones consultadas."
+                else:
+                    message = "No hay partidos en la agenda consultada."
                 add_item(
-                    "No hay partidos en la agenda consultada.",
-                    action_url("schedule", team="1" if team_only else ""),
+                    message,
+                    action_url(
+                        "schedule",
+                        team="1" if team_only else "",
+                        today="1" if today_only else "",
+                    ),
                     is_folder=False,
                 )
             xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
@@ -1179,7 +1207,11 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
     if not grouped and not unverified_grouped and not visible_scheduled and not linear_grouped:
         add_item(
             "No se han encontrado canales ni enlaces anunciados para este partido.",
-            action_url("schedule", team="1" if team_only else ""),
+            action_url(
+                "schedule",
+                team="1" if team_only else "",
+                today="1" if today_only else "",
+            ),
             is_folder=False,
         )
         xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
@@ -1194,14 +1226,40 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
         home = row.get("home_team") or "Local"
         away = row.get("away_team") or "Visitante"
         when = row.get("kickoff_local") or "Hora por confirmar"
-        channels = row.get("channels") or []
-        if not channels:
+        channel_entries = []
+        seen_channels = set()
+        for announced_channel in row.get("channels") or []:
+            channel_name = str(announced_channel).strip()
+            key = channel_name.casefold()
+            if not channel_name or key in seen_channels:
+                continue
+            seen_channels.add(key)
+            official = official_broadcaster_page(channel_name)
+            # TVEvents publishes every broadcaster worldwide. For the Spanish
+            # add-on, keep only linkable official platforms and Spain-tagged
+            # channels instead of burying the useful links under 150 foreign rows.
+            if not official and not is_spanish_channel(channel_name):
+                continue
+            channel_entries.append((channel_name, official))
+
+        # Known official players first; announcements without a configured
+        # player come after them and remain honest about missing URLs.
+        channel_entries.sort(key=lambda entry: (
+            0 if entry[1] and entry[1].get("url") else 1,
+            entry[0].casefold(),
+        ))
+        channel_entries = channel_entries[:30]
+
+        if not channel_entries:
             add_item(
-                "{} · {} · {} - {} · Canal por confirmar".format(state_label, when, home, away),
+                "{} · {} · {} - {} · Sin emisor en España anunciado".format(
+                    state_label, when, home, away
+                ),
                 action_url(
                     "scheduled_info", home=home, away=away, when=when,
-                    channels="Canal por confirmar", state=state_label,
+                    channels="Sin emisor en España", state=state_label,
                     team="1" if team_only else "",
+                    today="1" if today_only else "",
                 ),
                 is_folder=False,
             )
@@ -1210,11 +1268,7 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
         # A match detail page lists each announced broadcaster separately.
         # Its official destination is opened only when the user selects that channel.
         seen_official = set()
-        for announced_channel in channels:
-            channel_name = str(announced_channel).strip()
-            if not channel_name:
-                continue
-            official = official_broadcaster_page(channel_name)
+        for channel_name, official in channel_entries:
             if official and official.get("url"):
                 key = official["url"].casefold()
                 if key in seen_official:
@@ -1232,6 +1286,7 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
                     "scheduled_info", home=home, away=away, when=when,
                     channels=channel_name, state=state_label,
                     team="1" if team_only else "",
+                    today="1" if today_only else "",
                 )
                 suffix = " · sin enlace oficial configurado"
             item = xbmcgui.ListItem(
@@ -1364,7 +1419,7 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
             )
             item.setInfo("video", {
                 "title": "{} — {}".format(match.get("name") or "Partido", source_label),
-                "plot": "{} vs {}\\n{}\\nFuente: {}\\nDirección de vídeo comprobada:\\n{}".format(
+                "plot": "{} vs {}\n{}\nFuente: {}\nDirección de vídeo comprobada:\n{}".format(
                     match.get("home_team") or "",
                     match.get("away_team") or "",
                     match.get("kickoff_local") or "",
@@ -1765,16 +1820,16 @@ def scan(channels_override=None, refresh_tdt_radios=False):
         progress.close()
 
 
-def show_scheduled_info(home, away, when, channels, state, team_only=False):
+def show_scheduled_info(home, away, when, channels, state, team_only=False, today_only=False):
     """Offer a real refresh instead of promising an automatic retry that never runs."""
     message = (
-        "{} - {}\\n{}\\n\\n"
+        "{} - {}\n{}\n\n"
         "La guía anuncia el encuentro, pero todavía no hay una URL de vídeo asociada. "
-        "Los nombres de canales anunciados no son enlaces de reproducción.\\n\\n"
+        "Los nombres de canales anunciados no son enlaces de reproducción.\n\n"
         "¿Quieres volver a consultar ahora la agenda y las fuentes?"
     ).format(home or "Local", away or "Visitante", when or "Hora por confirmar")
     if xbmcgui.Dialog().yesno("MatchFinder · {}".format(state or "Programado"), message):
-        show_match_schedule(team_only=team_only)
+        show_match_schedule(team_only=team_only, today_only=today_only)
 
 
 def show_m3u_location():
@@ -1821,6 +1876,7 @@ def run():
             params.get("when", ""), params.get("channels", ""),
             params.get("state", "Programado"),
             team_only=params.get("team") == "1",
+            today_only=params.get("today") == "1",
         )
     elif action == "toggle_fav":
         toggle_favorite(params.get("identifier", ""))
@@ -1843,9 +1899,16 @@ def run():
     elif action == "scan":
         scan(refresh_tdt_radios=False)
     elif action == "schedule":
-        show_match_schedule(team_only=params.get("team") == "1")
+        show_match_schedule(
+            team_only=params.get("team") == "1",
+            today_only=params.get("today") == "1",
+        )
     elif action == "match_detail":
-        show_match_schedule(team_only=params.get("team") == "1", match_id=params.get("match_id", ""))
+        show_match_schedule(
+            team_only=params.get("team") == "1",
+            match_id=params.get("match_id", ""),
+            today_only=params.get("today") == "1",
+        )
     elif action == "unmatched_sources":
         show_match_schedule(unmatched_only=True)
     elif action == "refresh_tdt":

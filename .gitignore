@@ -3,3 +3,7 @@ package/
 pruebas/
 __pycache__/
 .pytest_cache/
+
+# Aider Studio (auto-added)
+REPO_MAP.md
+.aider/
