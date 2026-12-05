@@ -380,6 +380,10 @@ def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy
     if user_agent:
         stream_headers["User-Agent"] = user_agent
 
+    # For ordinary HTTP(S) candidates, let Kodi's own inputstream stack decide
+    # whether the URL is playable. A Python urllib probe is not equivalent to Kodi:
+    # it may lack provider-specific behavior, and rejecting here hides valid feeds.
+    # EasyProxy remains explicitly checked because it is a separate resolver service.
     if use_easyproxy:
         try:
             result = check_resolved_stream(
@@ -394,42 +398,15 @@ def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy
                 "url": playback_input,
                 "error": str(exc),
             }
+        if not result.get("ok") or result.get("availability") not in ("hls", "direct_stream"):
+            notify("EasyProxy no ha podido resolver esta fuente. No se ha eliminado del catálogo.", icon=xbmcgui.NOTIFICATION_WARNING)
+            xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+            return
+        playable_url = result.get("url") or playback_input
     else:
-        result = check_stream(playback_input, timeout=config.get("timeout", 10), headers=stream_headers)
-    if not result.get("ok") or result.get("availability") not in ("hls", "direct_stream"):
-        try:
-            repo = repository()
-            saved = repo.upsert_stream_candidate(
-                url,
-                title=title,
-                source_channel=source_channel,
-                category="FUTBOL",
-                availability=result.get("availability") or "unavailable",
-                error=result.get("error") or "La comprobación al reproducir ha fallado.",
-            )
-            if saved.get("status") not in ("disabled", "rejected"):
-                repo.set_stream_candidate_status(url, "rejected")
-        except Exception as exc:
-            log("No se pudo actualizar el estado de la fuente {}: {}".format(url, exc), xbmc.LOGWARNING)
-        notify("La fuente ya no entrega vídeo reproducible. Se ha descartado.", icon=xbmcgui.NOTIFICATION_WARNING)
-        xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
-        xbmc.executebuiltin("Container.Refresh")
-        return
-
-    playable_url = result.get("url") or playback_input
-    if source_channel != "3Cat Esport3" and not use_easyproxy:
-        try:
-            repository().upsert_stream_candidate(
-                url,
-                title=title,
-                source_channel=source_channel,
-                category="FUTBOL",
-                availability=result["availability"],
-                error="",
-                auto_activate=True,
-            )
-        except Exception as exc:
-            log("No se pudo actualizar la comprobación de {}: {}".format(url, exc), xbmc.LOGWARNING)
+        # Preserve the provider URL exactly; Kodi will negotiate redirects,
+        # HLS variants and media transport during actual playback.
+        playable_url = playback_input
 
     # Kodi accepts HTTP request headers appended to a media URL after a pipe.
     # Keep the original media URL intact and pass only the M3U-declared headers.
@@ -972,32 +949,22 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
                     if not url or url.casefold() in checked_urls:
                         continue
                     checked_urls.add(url.casefold())
-                    try:
-                        result = check_stream(url, timeout=config.get("timeout", 10))
-                        if (
-                            not result.get("ok")
-                            or result.get("availability") not in ("hls", "direct_stream")
-                            or not is_http_media_candidate_url(result.get("url") or url)
-                        ):
-                            continue
-                        title = "{} — {}".format(
-                            match.get("name") or "{} - {}".format(
-                                match.get("home_team") or "", match.get("away_team") or ""
-                            ),
-                            channel.get("name") or announced_channel,
-                        )
-                        linear_candidates.append({
-                            "title": title,
-                            "source_channel": "iptv-org · {}".format(channel.get("name") or announced_channel),
-                            "url": result.get("url") or url,
-                            "status": "active",
-                            "availability": result.get("availability"),
-                            "source_kind": "linear_channel",
-                            "event_id": str(match.get("id") or ""),
-                        })
-                    except Exception as exc:
-                        log("No se pudo comprobar el canal deportivo {}: {}".format(
-                            channel.get("name") or announced_channel, exc), xbmc.LOGDEBUG)
+                    title = "{} — {}".format(
+                        match.get("name") or "{} - {}".format(
+                            match.get("home_team") or "", match.get("away_team") or ""
+                        ),
+                        channel.get("name") or announced_channel,
+                    )
+                    linear_candidates.append({
+                        "title": title,
+                        "source_channel": "iptv-org · {}".format(channel.get("name") or announced_channel),
+                        "url": url,
+                        "status": "pending",
+                        "availability": "unknown",
+                        "http_headers": channel.get("http_headers") or {},
+                        "source_kind": "linear_channel",
+                        "event_id": str(match.get("id") or ""),
+                    })
 
         # Reuse previously verified discoveries without probing them again on
         # every visit. Candidate discovery is a listing operation: the selected
@@ -1290,7 +1257,7 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
         for source in sources:
             source_label = source.get("source_channel") or "Canal de televisión"
             item = xbmcgui.ListItem(
-                label="[COLOR yellow]CANAL LINEAL · NO ESPECÍFICO DEL PARTIDO[/COLOR] · {} · {}".format(
+                label="[COLOR yellow]CANAL LINEAL · CANDIDATA SIN VERIFICAR[/COLOR] · {} · {}".format(
                     match.get("name") or "Partido", source_label
                 )
             )
@@ -1318,6 +1285,8 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
                     "play_candidate", url=source.get("url", ""),
                     title=match.get("name") or source_label,
                     source=source_label, legal="unknown", kind="linear_channel",
+                    referer=(source.get("http_headers") or {}).get("Referer", ""),
+                    ua=(source.get("http_headers") or {}).get("User-Agent", ""),
                 ),
                 item, isFolder=False,
             )
