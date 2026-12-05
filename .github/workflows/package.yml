@@ -2,15 +2,6 @@ name: Build Kodi ZIP
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "addon.xml"
-      - "addon.py"
-      - "service.py"
-      - "resources/**"
-      - "docs/INSTALL.md"
-      - ".github/workflows/package.yml"
 
 jobs:
   package:
