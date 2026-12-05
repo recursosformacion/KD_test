@@ -754,15 +754,14 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
         add_verified_source_items,
     )
     from resources.lib.broadcast_schedule import is_spanish_channel, retain_future_broadcasts
-    from resources.lib.event_sources import create_event_source_registry, log_source_diagnostics
+    from resources.lib.event_sources import create_event_source_registry
+    from resources.lib.match_schedule_service import load_fixture_schedule
     from resources.lib.match_schedule import (
         broadcast_matches_event,
         broadcast_stream_matches_event,
         candidates_without_event_match,
         matching_stream_candidates,
         matching_unverified_candidates,
-        matches_on_local_date,
-        team_name_matches_filter,
     )
     from resources.lib.official_broadcasters import official_broadcaster_page
     from resources.lib.quality_checker import check_stream
@@ -787,45 +786,25 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
     progress.create("MatchFinder", initial_message)
     try:
         source_registry = create_event_source_registry()
-        fixture_collection = source_registry.collect(
-            "fixture",
+        # Fetch, filter and resolve the fixture in a dedicated application service.
+        # Detail lookup always uses the complete agenda, not the current-day view.
+        matches, selected_match = load_fixture_schedule(
+            source_registry,
             team_filter=team_filter,
-            timeout=10,
+            team_only=team_only,
+            club=club,
+            today_only=today_only,
+            match_id=match_id,
             cache_dir=os.path.dirname(config["channel_db_path"]),
+            logger=log,
+            info_level=xbmc.LOGINFO,
+            warning_level=xbmc.LOGWARNING,
         )
-        matches = fixture_collection.records
-        log_source_diagnostics(
-            fixture_collection, log, xbmc.LOGINFO, xbmc.LOGWARNING
-        )
-        # Enforce the selected club locally as a second guard.
-        if team_only:
-            matches = [
-                match for match in matches
-                if any(
-                    team_name_matches_filter(name, club)
-                    for name in (match.get("home_team") or "", match.get("away_team") or "")
-                    if name
-                )
-            ]
-        # The "today" view keeps only the device-local calendar day. The detail
-        # screen looks the fixture up in the complete agenda, so it never depends
-        # on the clock crossing midnight while a match is open.
-        if today_only and not match_id:
-            matches = matches_on_local_date(matches)
-        # A detail screen must resolve and process only the requested fixture.
-        # The ESPN month cache supplies its identity; all source lookups below are
-        # then scoped to this one event instead of scanning the complete agenda.
-        selected_match = None
         if match_id:
-            selected_match = next(
-                (row for row in matches if str(row.get("id") or "") == str(match_id)),
-                None,
-            )
             if selected_match is None:
                 notify("El partido ya no aparece en la agenda actual. Actualiza la lista.")
                 xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
                 return
-            matches = [selected_match]
             home = selected_match.get("home_team") or "Local"
             away = selected_match.get("away_team") or "Visitante"
             progress.update(
