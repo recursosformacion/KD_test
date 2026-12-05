@@ -34,6 +34,18 @@ class OfficialBroadcasterTests(unittest.TestCase):
             "3Cat Esport3",
         )
 
+    def test_telemadrid_maps_to_official_live_page(self):
+        self.assertEqual(
+            official_broadcaster_page("Telemadrid (Esp)")["url"],
+            "https://www.telemadrid.es/emision-en-directo/",
+        )
+
+    def test_etb2_maps_to_official_etbon_player(self):
+        self.assertEqual(
+            official_broadcaster_page("ETB2")["url"],
+            "https://www.eitb.eus/es/television/etb2/",
+        )
+
     def test_unknown_or_subscription_channel_is_not_guessed(self):
         self.assertIsNone(official_broadcaster_page("M+ LaLiga"))
         self.assertIsNone(official_broadcaster_page("DAZN España"))
