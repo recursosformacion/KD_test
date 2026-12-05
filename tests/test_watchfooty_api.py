@@ -96,6 +96,38 @@ class WatchFootyApiTests(unittest.TestCase):
         self.assertTrue(any('date=2026-12-05' in url for url in requested))
         self.assertTrue(any('date=2026-12-07' in url for url in requested))
 
+    def test_fetch_falls_back_to_watchfooty_top_mirror(self):
+        payload = [{
+            'matchId': 'mirror-match',
+            'sport': 'football',
+            'teams': {'home': {'name': 'Home'}, 'away': {'name': 'Away'}},
+            'streams': [{'url': 'https://player.example/mirror'}],
+        }]
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, _limit):
+                return json.dumps(payload).encode('utf-8')
+
+        requested = []
+        def fake_urlopen(request, timeout=10):
+            requested.append(request.full_url)
+            if len(requested) == 1:
+                raise OSError("primary API DNS failure")
+            return FakeResponse()
+
+        with tempfile.TemporaryDirectory() as folder:
+            cache = os.path.join(folder, 'mirror.json')
+            with patch('resources.lib.watchfooty_api.urlopen', side_effect=fake_urlopen):
+                rows = fetch_watchfooty_candidates(cache, force=True, dates=['2026-12-05'])
+
+        self.assertEqual(len(rows), 1)
+        self.assertIn("www.watchfooty.top", requested[0])
+        self.assertIn("api.watchfooty.st", requested[1])
+
     def test_marks_url_shared_between_matches(self):
         common = {'url': 'https://player.example/shared'}
         rows = parse_watchfooty_matches([
