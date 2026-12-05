@@ -1,0 +1,20 @@
+name: WatchFooty live source audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/audit_watchfooty_live.py'
+      - '.github/workflows/watchfooty-live-audit.yml'
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Audit live public API response (no embed resolution)
+        run: python tools/audit_watchfooty_live.py
