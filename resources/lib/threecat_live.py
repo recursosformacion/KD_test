@@ -63,7 +63,7 @@ def fetch_esport3_stream(timeout=10):
     """Ask CCMA's public geo and media APIs for the Esport3 HLS stream URL."""
     geo_request = Request(
         GEO_URL,
-        headers={"User-Agent": "MatchFinder-Kodi/0.10.31", "Accept": "application/json"},
+        headers={"User-Agent": "MatchFinder-Kodi/0.10.33", "Accept": "application/json"},
     )
     with urlopen(geo_request, timeout=timeout) as response:
         geo_payload = json.loads(response.read().decode("utf-8", "replace"))
@@ -80,7 +80,7 @@ def fetch_esport3_stream(timeout=10):
     })
     media_request = Request(
         MEDIA_URL + "?" + params,
-        headers={"User-Agent": "MatchFinder-Kodi/0.10.31", "Accept": "application/json"},
+        headers={"User-Agent": "MatchFinder-Kodi/0.10.33", "Accept": "application/json"},
     )
     with urlopen(media_request, timeout=timeout) as response:
         media_payload = json.loads(response.read().decode("utf-8", "replace"))
