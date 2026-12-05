@@ -63,14 +63,14 @@ class ThreeCatLiveTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     parse_live_media_payload(payload, "INT")
 
-    def test_tots_geo_prefers_spain_variant_from_official_api(self):
+    def test_tots_geo_prefers_catalonia_variant_when_both_are_published(self):
         payload = {"media": [
             {"geo": "CATALUNYA", "format": "HLS", "url": "https://cdn.example/cat.m3u8"},
             {"geo": "ESPANYA", "format": "HLS", "url": "https://cdn.example/es.m3u8"},
         ]}
         self.assertEqual(
             parse_live_media_payload(payload, "TOTS"),
-            "https://cdn.example/es.m3u8",
+            "https://cdn.example/cat.m3u8",
         )
 
     def test_tots_geo_falls_back_to_catalonia_when_spain_variant_absent(self):
