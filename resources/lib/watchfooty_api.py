@@ -57,9 +57,18 @@ def parse_watchfooty_matches(payload):
             url = str(stream.get('url') or '').strip()
             if not _valid_http_url(url):
                 continue
+            quality = str(stream.get('quality') or '').strip()
+            language = str(stream.get('language') or '').strip()
+            source_details = [value for value in (
+                quality,
+                'Idioma: {}'.format(language) if language else '',
+            ) if value]
+            source_channel = 'WatchFooty API'
+            if source_details:
+                source_channel += ' · ' + ' · '.join(source_details)
             rows.append({
                 'title': title,
-                'source_channel': 'WatchFooty API · {} · {}'.format(stream.get('quality') or 'calidad s/d', stream.get('language') or 'idioma s/d'),
+                'source_channel': source_channel,
                 'audio_language': str(stream.get('language') or '').strip(),
                 'quality': str(stream.get('quality') or '').strip(),
                 'url': url,
