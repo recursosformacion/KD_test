@@ -19,6 +19,16 @@ class OfficialBroadcasterTests(unittest.TestCase):
         result = official_broadcaster_page("  TV3 ")
         self.assertEqual(result["label"], "3Cat TV3")
 
+    def test_spanish_country_suffixes_are_ignored(self):
+        self.assertEqual(
+            official_broadcaster_page("Teledeporte (Esp)")["label"],
+            "RTVE Teledeporte",
+        )
+        self.assertEqual(
+            official_broadcaster_page("Esport3 (Spain)")["label"],
+            "3Cat Esport3",
+        )
+
     def test_unknown_or_subscription_channel_is_not_guessed(self):
         self.assertIsNone(official_broadcaster_page("M+ LaLiga"))
         self.assertIsNone(official_broadcaster_page("DAZN España"))
