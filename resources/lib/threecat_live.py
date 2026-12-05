@@ -25,7 +25,7 @@ def parse_live_media_payload(payload, geo):
     # CCMA's geo endpoint can return TOTS while its media API publishes the
     # actual regional variants. Prefer the national Spain feed, then Catalonia.
     if geo_key in ("TOTS", "ALL", "WORLD"):
-        preferences.extend(("ESPANYA", "CATALUNYA", "INT"))
+        preferences.extend(("CATALUNYA", "ESPANYA", "INT"))
 
     valid = {}
     returned = []
