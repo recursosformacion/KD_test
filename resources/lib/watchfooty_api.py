@@ -13,7 +13,7 @@ from urllib.request import Request, urlopen
 API_URL = 'https://api.watchfooty.st/api/v1/matches/football'
 CACHE_TTL_SECONDS = 180
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
-USER_AGENT = 'MatchFinder-Kodi/0.10.25'
+USER_AGENT = 'MatchFinder-Kodi/0.10.26'
 
 
 def _valid_http_url(value):
@@ -25,11 +25,8 @@ def _valid_http_url(value):
 
 
 def _url_kind(url, stream):
-    path = urlsplit(url).path.casefold()
-    if path.endswith(('.m3u8', '.mp4', '.mpd', '.ts', '.mp3')):
-        return 'direct_media'
-    if stream.get('isRedirect'):
-        return 'player_page'
+    # WatchFooty documents these URLs as embeds to be integrated unchanged.
+    # A filename suffix is not evidence that the endpoint is a direct media file.
     return 'player_page'
 
 
