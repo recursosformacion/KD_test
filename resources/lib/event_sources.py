@@ -133,3 +133,45 @@ class EventSourceRegistry:
                     "error": str(exc)[:500],
                 })
         return SourceCollection(records, diagnostics)
+
+
+
+def create_event_source_registry(fixture_fetcher=None, broadcast_fetcher=None):
+    """Build the default metadata registry without coupling callers to providers.
+
+    Fetchers are injectable for tests. The default imports are intentionally
+    local so importing this module does not trigger provider/network setup.
+    """
+    if fixture_fetcher is None:
+        from resources.lib.match_schedule import fetch_upcoming_matches
+        fixture_fetcher = fetch_upcoming_matches
+    if broadcast_fetcher is None:
+        from resources.lib.broadcast_schedule import fetch_spanish_broadcasts
+        broadcast_fetcher = fetch_spanish_broadcasts
+
+    registry = EventSourceRegistry()
+    registry.register("espn_fixtures", "fixture", fixture_fetcher)
+    registry.register("tvevents_broadcasts", "broadcast", broadcast_fetcher)
+    return registry
+
+
+def log_source_diagnostics(collection, logger, info_level=None, warning_level=None):
+    """Write one concise log entry per provider in a SourceCollection."""
+    for diagnostic in collection.diagnostics:
+        message = "Fuente {}: estado={}, recibidos={}, aceptados={}, {} ms{}".format(
+            diagnostic["provider_id"],
+            diagnostic["status"],
+            diagnostic["received"],
+            diagnostic["accepted"],
+            diagnostic["elapsed_ms"],
+            " · " + diagnostic["error"] if diagnostic["error"] else "",
+        )
+        level = (
+            warning_level
+            if diagnostic["status"] == "error"
+            else info_level
+        )
+        if level is None:
+            logger(message)
+        else:
+            logger(message, level)
