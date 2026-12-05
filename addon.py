@@ -753,8 +753,8 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
         add_unverified_source_items,
         add_verified_source_items,
     )
-    from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, is_spanish_channel, retain_future_broadcasts
-    from resources.lib.event_sources import EventSourceRegistry
+    from resources.lib.broadcast_schedule import retain_future_broadcasts
+    from resources.lib.event_sources import create_event_source_registry, log_source_diagnostics
     from resources.lib.match_schedule import (
         broadcast_matches_event,
         broadcast_stream_matches_event,
@@ -787,17 +787,7 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
     )
     progress.create("MatchFinder", initial_message)
     try:
-        source_registry = EventSourceRegistry()
-        source_registry.register(
-            "espn_fixtures",
-            "fixture",
-            lambda **kwargs: fetch_upcoming_matches(**kwargs),
-        )
-        source_registry.register(
-            "tvevents_broadcasts",
-            "broadcast",
-            lambda **kwargs: fetch_spanish_broadcasts(**kwargs),
-        )
+        source_registry = create_event_source_registry()
         fixture_collection = source_registry.collect(
             "fixture",
             team_filter=team_filter,
@@ -805,18 +795,9 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
             cache_dir=os.path.dirname(config["channel_db_path"]),
         )
         matches = fixture_collection.records
-        for diagnostic in fixture_collection.diagnostics:
-            log(
-                "Fuente {}: estado={}, recibidos={}, aceptados={}, {} ms{}".format(
-                    diagnostic["provider_id"],
-                    diagnostic["status"],
-                    diagnostic["received"],
-                    diagnostic["accepted"],
-                    diagnostic["elapsed_ms"],
-                    " · " + diagnostic["error"] if diagnostic["error"] else "",
-                ),
-                xbmc.LOGWARNING if diagnostic["status"] == "error" else xbmc.LOGINFO,
-            )
+        log_source_diagnostics(
+            fixture_collection, log, xbmc.LOGINFO, xbmc.LOGWARNING
+        )
         # Enforce the selected club locally as a second guard.
         if team_only:
             matches = [
@@ -927,18 +908,9 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
             include_all_channels=True,
         )
         broadcasts = broadcast_collection.records
-        for diagnostic in broadcast_collection.diagnostics:
-            log(
-                "Fuente {}: estado={}, recibidos={}, aceptados={}, {} ms{}".format(
-                    diagnostic["provider_id"],
-                    diagnostic["status"],
-                    diagnostic["received"],
-                    diagnostic["accepted"],
-                    diagnostic["elapsed_ms"],
-                    " · " + diagnostic["error"] if diagnostic["error"] else "",
-                ),
-                xbmc.LOGWARNING if diagnostic["status"] == "error" else xbmc.LOGINFO,
-            )
+        log_source_diagnostics(
+            broadcast_collection, log, xbmc.LOGINFO, xbmc.LOGWARNING
+        )
 
         scheduled_cache = os.path.join(
             os.path.dirname(config["channel_db_path"]),
