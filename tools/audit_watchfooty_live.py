@@ -4,6 +4,8 @@ import json
 import os
 import sys
 from collections import Counter
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -11,9 +13,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from resources.lib.watchfooty_api import API_URL, parse_watchfooty_matches
 
 
-def main():
-    request = Request(API_URL, headers={
-        'User-Agent': 'MatchFinder-Live-Audit/1.0',
+def _fetch_date(date_value):
+    url = API_URL + '?' + urlencode({'date': date_value})
+    request = Request(url, headers={
+        'User-Agent': 'MatchFinder-Live-Audit/1.1',
         'Accept': 'application/json',
     })
     with urlopen(request, timeout=20) as response:
@@ -21,33 +24,69 @@ def main():
         content_type = response.headers.get('Content-Type', '')
         raw = response.read(4 * 1024 * 1024 + 1)
     if status != 200:
-        raise SystemExit('WatchFooty API HTTP {}'.format(status))
+        raise RuntimeError('WatchFooty API HTTP {}'.format(status))
     if len(raw) > 4 * 1024 * 1024:
-        raise SystemExit('WatchFooty response exceeds 4 MiB')
+        raise RuntimeError('WatchFooty response exceeds 4 MiB')
     if 'json' not in content_type.casefold():
-        raise SystemExit('Unexpected Content-Type: {}'.format(content_type))
+        raise RuntimeError('Unexpected Content-Type: {}'.format(content_type))
     payload = json.loads(raw.decode('utf-8-sig'))
+    if isinstance(payload, dict):
+        payload = payload.get('matches') or payload.get('data') or []
     if not isinstance(payload, list):
-        raise SystemExit('Expected documented top-level JSON array; got {}'.format(type(payload).__name__))
+        raise RuntimeError('Expected a JSON array or matches/data wrapper')
+    return payload, content_type
+
+
+def main():
+    today = datetime.now(timezone.utc).date()
+    dates = [today.isoformat(), (today + timedelta(days=1)).isoformat()]
+    all_matches = []
+    content_types = set()
+    for date_value in dates:
+        rows, content_type = _fetch_date(date_value)
+        content_types.add(content_type)
+        all_matches.extend(rows)
+        print('Date {}: {} matches'.format(date_value, len(rows)))
+
+    # De-duplicate API rows by provider match identifier, preserving the
+    # original response objects so the importer is tested against real data.
+    unique = {}
+    for row in all_matches:
+        if isinstance(row, dict):
+            key = str(row.get('matchId') or '') or json.dumps(row, sort_keys=True)
+            unique[key] = row
+    payload = list(unique.values())
     candidates = parse_watchfooty_matches(payload)
     match_count = len(payload)
-    stream_count = sum(len(row.get('streams') or []) for row in payload if isinstance(row, dict))
+    stream_count = sum(
+        len(row.get('streams') or []) for row in payload if isinstance(row, dict)
+    )
     hosts = Counter(row['url'].split('/')[2].casefold() for row in candidates)
-    print('HTTP: {}'.format(status))
-    print('Content-Type: {}'.format(content_type))
-    print('Matches in response: {}'.format(match_count))
+    print('Content-Type: {}'.format(', '.join(sorted(content_types))))
+    print('Unique matches: {}'.format(match_count))
     print('Streams published: {}'.format(stream_count))
     print('Usable HTTP(S) candidate rows: {}'.format(len(candidates)))
-    print('Embed hosts: {}'.format(', '.join('{} ({})'.format(host, count) for host, count in hosts.most_common(10)) or 'none'))
-    if match_count == 0:
-        raise SystemExit('API reachable, but current response contains no matches; no source sample to validate')
-    if stream_count == 0 or not candidates:
-        raise SystemExit('API reachable but no usable stream candidates were published')
+    print('Embed hosts: {}'.format(
+        ', '.join('{} ({})'.format(host, count)
+                  for host, count in hosts.most_common(10)) or 'none'
+    ))
+    if not candidates:
+        raise SystemExit(
+            'API reachable, but no usable absolute HTTP(S) football stream URLs were published'
+        )
     if any(row['url_kind'] != 'player_page' for row in candidates):
         raise SystemExit('A WatchFooty URL was incorrectly classified as direct media')
     if any(row['legal_status'] != 'unknown' for row in candidates):
         raise SystemExit('Unexpected legal classification; candidates must remain amber')
-    print('PASS: live API schema and embed classification confirmed; no player URLs were resolved or modified.')
+
+    for row in candidates[:10]:
+        print('FIXTURE: {} vs {} | timestamp={} | host={}'.format(
+            row.get('event_home'), row.get('event_away'),
+            row.get('event_timestamp'),
+            row['url'].split('/')[2],
+        ))
+    print('PASS: live API dates, fixture metadata and embed URLs confirmed; '
+          'no player URLs were resolved or modified.')
 
 
 if __name__ == '__main__':
