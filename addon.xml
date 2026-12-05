@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.25" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.26" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -13,6 +13,6 @@
     <platform>all</platform>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.25: añade candidatos de WatchFooty como páginas externas pendientes y bloquea la reproducción de fuentes clasificadas como no autorizadas.</news>
+    <news>0.10.26: abre los embeds de WatchFooty sin modificarlos, los clasifica como páginas externas y bloquea fuentes rojas; pendiente validar conectividad real de la API.</news>
   </extension>
 </addon>
