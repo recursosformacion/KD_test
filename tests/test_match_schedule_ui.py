@@ -201,5 +201,42 @@ class MatchScheduleUiTests(unittest.TestCase):
         self.assertFalse(self.plugin.items[0][3])
 
 
+    def test_scheduled_refresh_prompt_explains_that_channel_names_are_not_video_links(self):
+        from resources.lib.match_schedule_ui import confirm_scheduled_refresh
+
+        class FakeDialog:
+            def __init__(self):
+                self.args = None
+
+            def yesno(self, title, message):
+                self.args = (title, message)
+                return True
+
+        dialog = FakeDialog()
+        result = confirm_scheduled_refresh(
+            dialog, "Home", "Away", "21:00", "PROGRAMADO",
+        )
+
+        self.assertTrue(result)
+        self.assertEqual(dialog.args[0], "MatchFinder · PROGRAMADO")
+        self.assertIn("Los nombres de canales anunciados no son enlaces de reproducción", dialog.args[1])
+        self.assertIn("Home - Away", dialog.args[1])
+
+    def test_scheduled_refresh_prompt_uses_safe_defaults(self):
+        from resources.lib.match_schedule_ui import confirm_scheduled_refresh
+
+        class FakeDialog:
+            def yesno(self, title, message):
+                self.args = (title, message)
+                return False
+
+        dialog = FakeDialog()
+        result = confirm_scheduled_refresh(dialog, "", "", "", "")
+
+        self.assertFalse(result)
+        self.assertIn("Local - Visitante", dialog.args[1])
+        self.assertIn("Hora por confirmar", dialog.args[1])
+
+
 if __name__ == "__main__":
     unittest.main()
