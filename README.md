@@ -20,7 +20,7 @@ Las dos listas se guardan en la carpeta configurada en Ajustes → Salida. Si el
 - Agenda de fútbol: ESPN para los encuentros y TVEvents como referencia de programación/canales.
 - Proveedor oficial integrado: Esport3 mediante los servicios públicos de geolocalización y medios de CCMA/3Cat.
 
-## Fútbol: comportamiento actual (0.10.21)
+## Fútbol: comportamiento actual (0.10.24)
 
 El menú Fútbol contiene los partidos del club seguido y la agenda completa. MatchFinder combina:
 
@@ -55,12 +55,12 @@ python -m compileall -q addon.py service.py resources tests
 
 El cliente EasyProxy queda como integración opcional heredada. La importación M3U de terceros no depende de un servidor EasyProxy externo ni de un PC en la red: las direcciones importadas se entregan a la comprobación normal de MatchFinder al seleccionarlas.
 
-## Fuentes externas de fútbol (0.10.21)
+## Fuentes externas de fútbol (0.10.24)
 
 MatchFinder puede importar candidatos de eventos desde una lista M3U externa configurable en **Ajustes → Fuentes de terceros**. La URL inicial apunta al archivo de eventos publicado en el repositorio comunitario jamie-203/daddylivehd-m3u:
 
 `https://raw.githubusercontent.com/jamie-203/daddylivehd-m3u/main/daddylive-events.m3u8`
 
-El importador solo lee metadatos M3U de grupos de fútbol, relaciona el título del evento con los dos equipos de la agenda ESPN y conserva cada dirección como **pendiente / no verificada**. No realiza comprobaciones de disponibilidad durante la importación. La verificación técnica se realiza cuando el usuario selecciona el candidato para reproducirlo. La lista y sus enlaces son mantenidos por terceros, pueden cambiar o dejar de funcionar y no constituyen una garantía de autorización de distribución.
+El importador solo lee metadatos M3U de grupos de fútbol y relaciona el título del evento con los dos equipos de la agenda ESPN. Antes de ofrecer una dirección como candidata específica, comprueba la unicidad de la URL dentro de la lista: si una misma URL aparece asociada a títulos de eventos distintos, se clasifica como ambigua y **no se atribuye a ningún partido**. Solo las URLs inequívocas se conservan como **pendiente / no verificada**. No se realiza una prueba de reproducción durante la importación; la comprobación técnica se hace al seleccionar el candidato. Una URL única en el M3U tampoco garantiza por sí sola que el vídeo corresponda realmente al encuentro: eso solo se confirma al reproducirlo. La lista y sus enlaces son mantenidos por terceros, pueden cambiar o dejar de funcionar y no constituyen una garantía de autorización de distribución.
 
 La importación utiliza una caché local de cinco minutos, con reutilización de la última lista guardada si la descarga falla. No incorpora el extractor ni el proxy de otros proyectos.
