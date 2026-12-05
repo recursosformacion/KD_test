@@ -8,12 +8,13 @@ until the user selects it in MatchFinder.
 import os
 import re
 import time
+import unicodedata
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 CACHE_TTL_SECONDS = 300
 MAX_PLAYLIST_BYTES = 5 * 1024 * 1024
-USER_AGENT = "MatchFinder-Kodi/0.10.21"
+USER_AGENT = "MatchFinder-Kodi/0.10.24"
 SOCCER_GROUP_MARKERS = ("soccer", "football events")
 
 
@@ -99,9 +100,29 @@ def parse_daddylive_event_playlist(text):
         metadata = None
         title = ""
 
-    # Keep distinct event labels even when a provider reuses a URL for more than
-    # one fixture. The matching layer deduplicates URLs per displayed fixture.
+    # A URL repeated under different event titles is ambiguous: the M3U metadata
+    # does not prove that it is the stream for any one of those fixtures. Keep the
+    # rows for diagnostics, but explicitly classify them as shared/ambiguous.
+    url_events = {}
+    for candidate in candidates:
+        identity = " ".join(_normalise_event_title(candidate.get("title", "")))
+        url_events.setdefault(candidate["url"].casefold(), set()).add(identity)
+
+    for candidate in candidates:
+        owners = url_events.get(candidate["url"].casefold(), set())
+        candidate["source_scope"] = "event" if len(owners) == 1 else "shared"
+        candidate["source_scope_reason"] = (
+            "" if len(owners) == 1
+            else "La misma URL aparece asociada a varios eventos distintos en el M3U."
+        )
     return candidates
+
+
+def _normalise_event_title(value):
+    """Stable token identity for comparing event labels attached to one URL."""
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return re.findall(r"[a-z0-9]+", text.casefold())
 
 
 def _read_cache(cache_path):
