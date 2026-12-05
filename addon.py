@@ -21,6 +21,9 @@ ADDON = None
 HANDLE = -1
 PAGE_SIZE = 30
 
+# Source addresses are rendered only when explicitly enabled and authorized.
+MATCH_SOURCE_URLS_VISIBLE = False
+
 STATUS_LABELS = {
     "active": "Activo",
     "pending": "Pendiente",
@@ -744,6 +747,12 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
 
 def show_match_schedule(team_only=False, match_id="", unmatched_only=False, today_only=False):
     """Show fixtures (optionally today only), an unmatched-source list, or one fixture detail."""
+    from resources.lib.match_schedule_ui import (
+        add_linear_source_items,
+        add_unmatched_source_items,
+        add_unverified_source_items,
+        add_verified_source_items,
+    )
     from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, is_spanish_channel, retain_future_broadcasts
     from resources.lib.match_schedule import (
         broadcast_matches_event,
@@ -1152,27 +1161,10 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
         # Keep feeds that cannot be tied to a fixture in their own screen.
         # They must never leak into an individual match's channel detail.
         unmatched = candidates_without_event_match(external_candidates, matches)
-        for source in unmatched[:200]:
-            source_label = source.get("source_channel") or "Fuente externa"
-            item = xbmcgui.ListItem(
-                label="[COLOR yellow]SIN ASOCIAR · NO VERIFICADA[/COLOR] · {} · {}".format(
-                    source.get("title") or "Evento anunciado", source_label
-                )
-            )
-            item.setInfo("video", {
-                "title": source.get("title") or source_label,
-                "plot": (
-                    "Evento publicado por una lista externa, todavía sin asociación "
-                    "demostrable a un partido de ESPN.\nProveedor: {}\n"
-                    "Estado: no verificado. La dirección de reproducción no se muestra."
-                ).format(source_label),
-                "mediatype": "video",
-            })
-            xbmcplugin.addDirectoryItem(
-                HANDLE,
-                action_url("schedule"),
-                item, isFolder=False,
-            )
+        add_unmatched_source_items(
+            unmatched, xbmcgui=xbmcgui, xbmcplugin=xbmcplugin,
+            handle=HANDLE, action_url=action_url,
+        )
         if not unmatched:
             add_item("No hay fuentes externas sin asociar.", action_url("schedule"), is_folder=False)
         xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
@@ -1290,118 +1282,22 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
             xbmcplugin.addDirectoryItem(HANDLE, target, item, isFolder=False)
 
     # Los canales lineales se ofrecen como canales, nunca como streams propios del partido.
-    for match, sources in linear_grouped[:100]:
-        when = match.get("kickoff_local") or "EN DIRECTO"
-        for source in sources:
-            source_label = source.get("source_channel") or "Canal de televisión"
-            item = xbmcgui.ListItem(
-                label="[COLOR yellow]CANAL LINEAL · CANDIDATA SIN VERIFICAR[/COLOR] · {} · {}".format(
-                    match.get("name") or "Partido", source_label
-                )
-            )
-            item.setInfo("video", {
-                "title": "{} — {}".format(match.get("name") or "Partido", source_label),
-                "plot": (
-                    "{} vs {}\n{}\nCanal: {}\nDirección del canal en directo:\n{}\n"
-                    "Esta dirección corresponde al canal lineal, no a una señal individual del encuentro. "
-                    "Puede estar emitiendo otra programación aunque el calendario anuncie este partido."
-                ).format(
-                    match.get("home_team") or "", match.get("away_team") or "",
-                    when, source_label, source.get("url") or "",
-                ),
-                "mediatype": "video",
-            })
-            item.setProperty("IsPlayable", "true")
-            item.addContextMenuItems([
-                ("Mostrar dirección del canal", "RunPlugin({})".format(
-                    action_url("show_candidate_url", url=source.get("url", ""), title=source_label)
-                )),
-            ])
-            xbmcplugin.addDirectoryItem(
-                HANDLE,
-                action_url(
-                    "play_candidate", url=source.get("url", ""),
-                    title=match.get("name") or source_label,
-                    source=source_label, legal="unknown", kind="linear_channel",
-                    referer=(source.get("http_headers") or {}).get("Referer", ""),
-                    ua=(source.get("http_headers") or {}).get("User-Agent", ""),
-                ),
-                item, isFolder=False,
-            )
+    add_linear_source_items(
+        linear_grouped, xbmcgui=xbmcgui, xbmcplugin=xbmcplugin,
+        handle=HANDLE, action_url=action_url,
+        show_source_urls=MATCH_SOURCE_URLS_VISIBLE,
+    )
 
-    for match, sources in unverified_grouped[:100]:
-        when = "EN DIRECTO" if match.get("state") == "in" else (match.get("kickoff_local") or "Próximo")
-        match_label = "{} · {} — {}".format(
-            when, match.get("league") or "Fútbol", match.get("name") or "Partido"
-        )
-        for source in sources:
-            source_label = source.get("source_channel") or source.get("title") or "Fuente de terceros"
-            item = xbmcgui.ListItem(
-                label="[COLOR yellow]ANUNCIO NO VERIFICADO[/COLOR] · {} · {}".format(
-                    match_label, source_label
-                )
-            )
-            item.setInfo("video", {
-                "title": "{} — {}".format(match.get("name") or "Partido", source_label),
-                "plot": (
-                    "{} vs {}\n{}\nFuente: {}\n"
-                    "El proveedor anuncia este evento. La dirección de reproducción "
-                    "no se muestra y la disponibilidad no está verificada."
-                ).format(
-                    match.get("home_team") or "", match.get("away_team") or "",
-                    match.get("kickoff_local") or "", source_label,
-                ),
-                "mediatype": "video",
-            })
-            xbmcplugin.addDirectoryItem(
-                HANDLE, action_url("schedule"), item, isFolder=False
-            )
+    add_unverified_source_items(
+        unverified_grouped, xbmcgui=xbmcgui, xbmcplugin=xbmcplugin,
+        handle=HANDLE, action_url=action_url,
+    )
 
-    for match, sources in grouped[:100]:
-        when = "EN DIRECTO" if match.get("state") == "in" else (match.get("kickoff_local") or "Próximo")
-        match_label = "{} · {} — {}".format(
-            when,
-            match.get("league") or "Fútbol",
-            match.get("name") or "Partido",
-        )
-        for source in sources:
-            source_label = source.get("title") or source.get("source_channel") or "Fuente directa"
-            item = xbmcgui.ListItem(
-                label="{} · {}".format(match_label, source_label),
-                label2=source.get("url") or "URL no disponible",
-            )
-            item.setInfo("video", {
-                "title": "{} — {}".format(match.get("name") or "Partido", source_label),
-                "plot": "{} vs {}\n{}\nFuente: {}\nDirección de vídeo comprobada:\n{}".format(
-                    match.get("home_team") or "",
-                    match.get("away_team") or "",
-                    match.get("kickoff_local") or "",
-                    source.get("source_channel") or source_label,
-                    source.get("url") or "",
-                ),
-                "mediatype": "video",
-            })
-            item.setProperty("IsPlayable", "true")
-            item.addContextMenuItems([
-                ("Mostrar dirección de vídeo", "RunPlugin({})".format(
-                    action_url(
-                        "show_candidate_url",
-                        url=source.get("url", ""),
-                        title=source_label,
-                    )
-                )),
-            ])
-            xbmcplugin.addDirectoryItem(
-                HANDLE,
-                action_url(
-                    "play_candidate",
-                    url=source.get("url", ""),
-                    title=match.get("name") or source_label,
-                    source=source.get("source_channel", ""),
-                ),
-                item,
-                isFolder=False,
-            )
+    add_verified_source_items(
+        grouped, xbmcgui=xbmcgui, xbmcplugin=xbmcplugin,
+        handle=HANDLE, action_url=action_url,
+        show_source_urls=MATCH_SOURCE_URLS_VISIBLE,
+    )
 
     xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
 
