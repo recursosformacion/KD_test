@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from resources.lib.watchfooty_api import API_URL, parse_watchfooty_matches
+from resources.lib.threecat_live import fetch_esport3_stream
 
 
 def _fetch_date(date_value):
@@ -37,7 +38,25 @@ def _fetch_date(date_value):
     return payload, content_type
 
 
+def _audit_official_esport3():
+    """Confirm CCMA currently publishes a reachable official HLS manifest."""
+    url = fetch_esport3_stream(timeout=20)
+    request = Request(url, headers={
+        'User-Agent': 'MatchFinder-Official-Source-Audit/1.0',
+        'Accept': 'application/vnd.apple.mpegurl, application/x-mpegURL, */*',
+        'Range': 'bytes=0-4095',
+    })
+    with urlopen(request, timeout=20) as response:
+        payload = response.read(4096)
+        content_type = response.headers.get('Content-Type', '')
+    if not payload.lstrip().startswith(b'#EXTM3U'):
+        raise RuntimeError('3Cat URL did not return an HLS playlist')
+    host = url.split('/')[2]
+    print('3Cat Esport3: official HLS reachable at {} ({})'.format(host, content_type))
+
+
 def main():
+    _audit_official_esport3()
     today = datetime.now(timezone.utc).date()
     dates = [today.isoformat(), (today + timedelta(days=1)).isoformat()]
     all_matches = []
