@@ -106,7 +106,7 @@ def parse_daddylive_event_playlist(text):
 
             is_zerostreams = "zerostreams." in attrs.get("tvg-id", "").casefold()
             provider = "ZeroStreams" if is_zerostreams else (
-                "DaddyLive M3U" if "football events" in group.casefold() else "M3U externo"
+                "DaddyLive M3U" if ("football events" in group.casefold() or "soccer events" in group.casefold()) else "M3U externo"
             )
             source = provider
             if channel_name:
