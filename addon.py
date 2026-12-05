@@ -17,7 +17,7 @@ from resources.lib.catalog_sources import CatalogRegistry
 from resources.lib.classifier import CATEGORIES, CATEGORY_LABELS, TOPICS
 from resources.lib.config import load_config
 from resources.lib.easyproxy import EasyProxyError, resolve_video_url, check_resolved_stream
-from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates, matching_unverified_candidates, candidates_without_event_match, broadcast_matches_event, broadcast_stream_matches_event
+from resources.lib.match_schedule import fetch_upcoming_matches, matching_stream_candidates, matching_unverified_candidates, candidates_without_event_match, broadcast_matches_event, broadcast_stream_matches_event, team_name_matches_filter
 from resources.lib.threecat_live import fetch_esport3_stream
 from resources.lib.quality_checker import check_stream
 from resources.lib.broadcast_schedule import fetch_spanish_broadcasts, retain_future_broadcasts
@@ -778,6 +778,16 @@ def show_match_schedule(team_only=False):
     progress.create("MatchFinder", "Comprobando partidos con emisiones disponibles…")
     try:
         matches = fetch_upcoming_matches(team_filter=team_filter, timeout=10)
+        # Enforce the selected club locally as a second guard.
+        if team_only:
+            matches = [
+                match for match in matches
+                if any(
+                    team_name_matches_filter(name, club)
+                    for name in (match.get("home_team") or "", match.get("away_team") or "")
+                    if name
+                )
+            ]
         # Sources are tied to the event by TVEvents broadcaster metadata.
         # This includes public sports-channel feeds and previously verified candidates.
         candidates = []
@@ -1142,6 +1152,7 @@ def show_match_schedule(team_only=False):
                 when=when,
                 channels=channel_text,
                 state=state_label,
+                team="1" if team_only else "",
             ),
             item,
             isFolder=False,
@@ -1699,17 +1710,16 @@ def scan(channels_override=None, refresh_tdt_radios=False):
         progress.close()
 
 
-def show_scheduled_info(home, away, when, channels, state):
-    """Explain that a scheduled fixture is announced but not yet playable."""
-    xbmcgui.Dialog().ok(
-        "MatchFinder · {}".format(state or "Programado"),
-        "{} - {}\n{}\nCanales anunciados: {}\n\n"
-        "MatchFinder comprobará la emisión cuando comience el encuentro. "
-        "Esta entrada todavía no contiene una dirección de vídeo.".format(
-            home or "Local", away or "Visitante", when or "Hora por confirmar",
-            channels or "Por confirmar",
-        ),
-    )
+def show_scheduled_info(home, away, when, channels, state, team_only=False):
+    """Offer a real refresh instead of promising an automatic retry that never runs."""
+    message = (
+        "{} - {}\\n{}\\n\\n"
+        "La guía anuncia el encuentro, pero todavía no hay una URL de vídeo asociada. "
+        "Los nombres de canales anunciados no son enlaces de reproducción.\\n\\n"
+        "¿Quieres volver a consultar ahora la agenda y las fuentes?"
+    ).format(home or "Local", away or "Visitante", when or "Hora por confirmar")
+    if xbmcgui.Dialog().yesno("MatchFinder · {}".format(state or "Programado"), message):
+        show_match_schedule(team_only=team_only)
 
 
 def show_m3u_location():
@@ -1752,6 +1762,7 @@ def run():
             params.get("home", ""), params.get("away", ""),
             params.get("when", ""), params.get("channels", ""),
             params.get("state", "Programado"),
+            team_only=params.get("team") == "1",
         )
     elif action == "toggle_fav":
         toggle_favorite(params.get("identifier", ""))
