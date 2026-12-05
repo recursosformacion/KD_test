@@ -15,6 +15,12 @@ OFFICIAL_CHANNEL_PAGES = (
      "https://www.rtve.es/play/videos/directo/canales-lineales/tdp/"),
     (("rtve en directo", "rtve deportes", "rtve play deportes"), "RTVE Directos",
      "https://www.rtve.es/play/videos/directo/"),
+    (("telemadrid", "telemadrid internacional"), "Telemadrid",
+     "https://www.telemadrid.es/emision-en-directo/"),
+    (("etb1", "etb1on"), "EITB ETB1",
+     "https://www.eitb.eus/es/television/etb1/"),
+    (("etb2", "etb2on"), "EITB ETB2",
+     "https://www.eitb.eus/es/television/etb2/"),
     (("tv3", "3cat tv3"), "3Cat TV3",
      "https://www.3cat.cat/3cat/directes/tv3/"),
 )
