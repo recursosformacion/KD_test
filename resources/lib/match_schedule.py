@@ -68,6 +68,10 @@ def parse_espn_scoreboard(payload, league_label=""):
         local_dt = _parse_utc_to_local(kickoff_utc)
         status_type = (event.get("status") or {}).get("type") or {}
         state = (status_type.get("state") or "").lower()  # pre, in, post
+        # ESPN can leave a stale state=in in cached/monthly responses after
+        # the event has actually completed. Its explicit completion flag wins.
+        if status_type.get("completed") is True:
+            state = "post"
         detail = (status_type.get("shortDetail") or status_type.get("description") or "").strip()
 
         competitors = ((event.get("competitions") or [{}])[0].get("competitors") or [])
@@ -136,7 +140,7 @@ def matches_on_local_date(matches, target_date=None):
     ]
 
 
-MATCH_SCHEDULE_CACHE_TTL_SECONDS = 3600
+MATCH_SCHEDULE_CACHE_TTL_SECONDS = 180
 
 
 def _read_league_cache(cache_path):
@@ -262,22 +266,39 @@ def team_name_matches_filter(team_name, team_filter):
 
 
 def _team_identity_matches(team_name, haystack):
-    """Require the full team identity; a shared token such as 'Real' is insufficient."""
+    """Match full team identities, including explicit aliases used by fixture feeds."""
     words = _normalise_words(team_name)
     words.difference_update(("fc", "cf", "ac", "club", "the", "de", "del", "and"))
 
     if not words:
         return False
 
-    # Handle common provider/scoreboard aliases without weakening ordinary names.
-    # Only a bare Barcelona identity is an alias; "Espanyol Barcelona" must still
-    # match both of its tokens and never be confused with FC Barcelona.
-    if words in ({"barcelona"}, {"barca"}):
-        return bool({"barcelona", "barca"} & haystack)
-    if {"paris", "saint", "germain"}.issubset(words):
-        return {"paris", "saint", "germain"}.issubset(haystack) or "psg" in haystack
-    if {"manchester", "united"}.issubset(words):
-        return {"manchester", "united"}.issubset(haystack) or "manutd" in haystack
+    # Provider feeds often abbreviate well-known club names. Aliases are
+    # deliberately explicit: never fall back to a single generic token such as
+    # "Real", "United", "City" or "Racing". Matching a complete alias set also
+    # keeps "Espanyol Barcelona" distinct from "FC Barcelona".
+    aliases = (
+        ({"barcelona"}, {"barca"}),
+        ({"paris", "saint", "germain"}, {"psg"}),
+        ({"manchester", "united"}, {"man", "utd"}, {"man", "united"}, {"manutd"}),
+        ({"manchester", "city"}, {"man", "city"}),
+        ({"borussia", "monchengladbach"}, {"mgladbach"}, {"gladbach"}),
+        ({"nottingham", "forest"}, {"nottingham"}),
+        ({"new", "england", "revolution"}, {"new", "england"}),
+        ({"sporting", "lisbon"}, {"sporting", "cp"}),
+        ({"afc", "bournemouth"}, {"bournemouth"}),
+        ({"hull", "city"}, {"hull"}),
+        ({"leeds", "united"}, {"leeds"}),
+        ({"ipswich", "town"}, {"ipswich"}),
+        ({"brighton", "hove", "albion"}, {"brighton"}),
+        ({"como", "1907"}, {"como"}),
+        ({"bayer", "04", "leverkusen"}, {"bayer", "leverkusen"}, {"leverkusen"}),
+        ({"queens", "park", "rangers"}, {"qpr"}),
+        ({"rayo", "vallecano"}, {"rayo"}),
+    )
+    for variants in aliases:
+        if words in variants:
+            return any(variant.issubset(haystack) for variant in variants)
 
     return words.issubset(haystack)
 
@@ -482,8 +503,21 @@ def broadcast_stream_matches_event(broadcast, match, max_kickoff_delta_seconds=1
     return delta <= max_kickoff_delta_seconds
 
 
+def _mark_stale_live_matches_completed(matches, now_ts=None):
+    """Turn stale ESPN state=in rows into completed fixtures after four hours."""
+    if now_ts is None:
+        now_ts = datetime.now(timezone.utc).timestamp()
+    for match in matches or []:
+        if str(match.get("state") or "").casefold() != "in":
+            continue
+        kickoff_ts = _parse_timestamp_seconds(match.get("kickoff_utc"))
+        if kickoff_ts is not None and now_ts - kickoff_ts > 4 * 60 * 60:
+            match["state"] = "post"
+    return matches
+
+
 def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8, cache_dir=None):
-    """Fetch upcoming/live matches; identical league/month requests are cached for one hour."""
+    """Fetch upcoming/live matches; identical league/month requests are cached for three minutes."""
     target_leagues = list(leagues or DEFAULT_LEAGUES)
     all_matches = []
     with ThreadPoolExecutor(max_workers=min(6, len(target_leagues) or 1)) as pool:
@@ -499,6 +533,11 @@ def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8, cache_dir=No
                 log("No se pudo procesar una competición de ESPN: {}".format(exc))
 
     # Do not show completed fixtures from the monthly calendar.
+    # ESPN's monthly endpoint may retain state=in after a match has ended,
+    # especially when a stale cache is used during a provider outage. A
+    # football fixture cannot reasonably remain live four hours after kickoff.
+    _mark_stale_live_matches_completed(all_matches)
+
     # Retain live games and every not-yet-started fixture in the queried window.
     all_matches = [
         match for match in all_matches

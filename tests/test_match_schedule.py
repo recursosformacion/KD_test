@@ -1,12 +1,53 @@
 # -*- coding: utf-8 -*-
 import unittest
+from datetime import datetime, timezone
 
-from resources.lib.match_schedule import MATCH_SCHEDULE_CACHE_TTL_SECONDS, parse_espn_scoreboard, source_matches_event, matching_stream_candidates, matching_unverified_candidates, broadcast_matches_event, broadcast_stream_matches_event, team_name_matches_filter, candidates_without_event_match, matches_on_local_date
+from resources.lib.match_schedule import MATCH_SCHEDULE_CACHE_TTL_SECONDS, parse_espn_scoreboard, source_matches_event, matching_stream_candidates, matching_unverified_candidates, broadcast_matches_event, broadcast_stream_matches_event, team_name_matches_filter, candidates_without_event_match, matches_on_local_date, _mark_stale_live_matches_completed
 
 
 class MatchScheduleTests(unittest.TestCase):
-    def test_espn_calendar_cache_is_one_hour(self):
-        self.assertEqual(MATCH_SCHEDULE_CACHE_TTL_SECONDS, 3600)
+    def test_espn_calendar_cache_is_three_minutes(self):
+        self.assertEqual(MATCH_SCHEDULE_CACHE_TTL_SECONDS, 180)
+
+    def test_stale_live_fixture_is_marked_completed_after_four_hours(self):
+        now_ts = datetime(2026, 12, 5, 0, 0, tzinfo=timezone.utc).timestamp()
+        matches = [{
+            "state": "in",
+            "kickoff_utc": "2026-12-04T19:00:00Z",
+        }]
+        _mark_stale_live_matches_completed(matches, now_ts=now_ts)
+        self.assertEqual(matches[0]["state"], "post")
+
+    def test_recent_live_fixture_is_not_marked_completed(self):
+        now_ts = datetime(2026, 12, 5, 0, 0, tzinfo=timezone.utc).timestamp()
+        matches = [{
+            "state": "in",
+            "kickoff_utc": "2026-12-04T22:30:00Z",
+        }]
+        _mark_stale_live_matches_completed(matches, now_ts=now_ts)
+        self.assertEqual(matches[0]["state"], "in")
+
+    def test_espn_explicit_completion_overrides_live_state(self):
+        payload = {
+            "events": [{
+                "id": "finished-1",
+                "name": "Barcelona vs Celta",
+                "date": "2026-12-04T20:00:00Z",
+                "status": {"type": {
+                    "state": "in",
+                    "completed": True,
+                    "shortDetail": "Final",
+                }},
+                "competitions": [{
+                    "competitors": [
+                        {"homeAway": "home", "team": {"displayName": "FC Barcelona"}},
+                        {"homeAway": "away", "team": {"displayName": "Celta Vigo"}},
+                    ]
+                }],
+            }]
+        }
+        event = parse_espn_scoreboard(payload)[0]
+        self.assertEqual(event["state"], "post")
 
     def setUp(self):
         self.match = {
@@ -29,6 +70,49 @@ class MatchScheduleTests(unittest.TestCase):
         candidate = {
             "title": "FC Barcelona vs Real Madrid - live",
             "source_channel": "DaddyLive M3U",
+        }
+        self.assertFalse(source_matches_event(candidate, match))
+
+    def test_matches_real_provider_abbreviations_for_known_clubs(self):
+        cases = [
+            ("Borussia Mönchengladbach", "M'gladbach"),
+            ("Manchester City", "Man City"),
+            ("Manchester United", "Man Utd"),
+            ("Nottingham Forest", "Nottingham"),
+            ("New England Revolution", "New England"),
+            ("Sporting Lisbon", "Sporting CP"),
+            ("AFC Bournemouth", "Bournemouth"),
+            ("Hull City", "Hull"),
+            ("Leeds United", "Leeds"),
+            ("Ipswich Town", "Ipswich"),
+            ("Brighton and Hove Albion", "Brighton"),
+            ("Como 1907", "Como"),
+            ("Bayer 04 Leverkusen", "Bayer Leverkusen"),
+            ("Queens Park Rangers", "QPR"),
+            ("Rayo Vallecano", "Rayo"),
+        ]
+        for scoreboard_name, provider_name in cases:
+            with self.subTest(scoreboard_name=scoreboard_name):
+                match = {
+                    "home_team": scoreboard_name,
+                    "away_team": "Chelsea",
+                    "teams": [scoreboard_name, "Chelsea"],
+                }
+                candidate = {
+                    "title": "{} vs Chelsea".format(provider_name),
+                    "source_channel": "ZeroStreams",
+                }
+                self.assertTrue(source_matches_event(candidate, match))
+
+    def test_alias_matching_does_not_match_generic_shared_tokens(self):
+        match = {
+            "home_team": "Manchester City",
+            "away_team": "Real Sociedad",
+            "teams": ["Manchester City", "Real Sociedad"],
+        }
+        candidate = {
+            "title": "Manchester United vs Real Madrid",
+            "source_channel": "ZeroStreams",
         }
         self.assertFalse(source_matches_event(candidate, match))
 

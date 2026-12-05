@@ -14,13 +14,13 @@ MAX_PLAYLIST_BYTES = 5 * 1024 * 1024
 USER_AGENT = "MatchFinder-Kodi/0.10.34"
 DEFAULT_ZERO_STREAMS_URL = "https://raw.githubusercontent.com/Zer0Spce/ZeroStreams/main/playlist.m3u"
 SOCCER_GROUP_MARKERS = ("soccer", "football")
-KNOWN_STALE_SOURCE_URLS = frozenset({
-    "https://raw.githubusercontent.com/jamie-203/daddylivehd-m3u/main/daddylive-events.m3u8",
-})
-
-
 def is_known_stale_source(playlist_url):
-    return str(playlist_url or "").strip().casefold() in KNOWN_STALE_SOURCE_URLS
+    """No feed is considered stale solely because its URL is familiar.
+
+    Freshness must be determined from the fetched response and event dates,
+    not a permanent URL denylist.
+    """
+    return False
 
 
 def _valid_http_url(value):

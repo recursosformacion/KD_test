@@ -762,7 +762,7 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
         fetch_sports_channels,
         is_http_media_candidate_url,
     )
-    from resources.lib.third_party_m3u import fetch_event_candidates, is_known_stale_source
+    from resources.lib.third_party_m3u import fetch_event_candidates
     from resources.lib.threecat_live import fetch_esport3_stream
     from resources.lib.watchfooty_api import fetch_watchfooty_candidates
     config = load_config(ADDON)
@@ -1038,12 +1038,6 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
         # This is metadata ingestion only: no URL is probed until the user selects it.
         external_candidates = []
         external_playlist_url = config.get("third_party_events_url", "").strip()
-        if is_known_stale_source(external_playlist_url):
-            log(
-                "Se omite la lista DaddyLive archivada: su último commit de eventos es de 2025-09-21 y no coincide con los partidos actuales.",
-                xbmc.LOGWARNING,
-            )
-            external_playlist_url = ""
         if external_playlist_url:
             try:
                 external_cache = os.path.join(
@@ -1162,32 +1156,21 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
             source_label = source.get("source_channel") or "Fuente externa"
             item = xbmcgui.ListItem(
                 label="[COLOR yellow]SIN ASOCIAR · NO VERIFICADA[/COLOR] · {} · {}".format(
-                    source.get("title") or "Feed", source_label
-                ),
-                label2=source.get("url") or "URL no disponible",
+                    source.get("title") or "Evento anunciado", source_label
+                )
             )
             item.setInfo("video", {
                 "title": source.get("title") or source_label,
-                "plot": "Fuente externa sin asociación demostrable a un partido de la agenda.\nURL publicada:\n{}".format(
-                    source.get("url") or ""
-                ),
+                "plot": (
+                    "Evento publicado por una lista externa, todavía sin asociación "
+                    "demostrable a un partido de ESPN.\nProveedor: {}\n"
+                    "Estado: no verificado. La dirección de reproducción no se muestra."
+                ).format(source_label),
                 "mediatype": "video",
             })
-            item.setProperty("IsPlayable", "true")
-            item.addContextMenuItems([
-                ("Mostrar dirección de vídeo", "RunPlugin({})".format(
-                    action_url("show_candidate_url", url=source.get("url", ""), title=source_label)
-                )),
-            ])
             xbmcplugin.addDirectoryItem(
                 HANDLE,
-                action_url(
-                    "play_candidate", url=source.get("url", ""),
-                    title=source.get("title") or source_label,
-                    source=source_label, legal="unknown", kind="direct_candidate",
-                    referer=(source.get("http_headers") or {}).get("Referer", ""),
-                    ua=(source.get("http_headers") or {}).get("User-Agent", ""),
-                ),
+                action_url("schedule"),
                 item, isFolder=False,
             )
         if not unmatched:
@@ -1353,56 +1336,26 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
         )
         for source in sources:
             source_label = source.get("source_channel") or source.get("title") or "Fuente de terceros"
-            source_status = "PÁGINA EXTERNA · ABRIR NAVEGADOR" if source.get("url_kind") == "player_page" else "NO VERIFICADA"
-            candidate_url = str(source.get("url") or "").strip()
-            # Keep the actual address in Kodi's primary label: some skins hide label2.
             item = xbmcgui.ListItem(
-                label="{} · {} · {} · {}".format(
-                    source_status, match_label, source_label,
-                    candidate_url or "URL no disponible",
-                ),
-                label2=candidate_url or "URL no disponible",
+                label="[COLOR yellow]ANUNCIO NO VERIFICADO[/COLOR] · {} · {}".format(
+                    match_label, source_label
+                )
             )
             item.setInfo("video", {
                 "title": "{} — {}".format(match.get("name") or "Partido", source_label),
                 "plot": (
                     "{} vs {}\n{}\nFuente: {}\n"
-                    "Dirección de vídeo candidata (sin verificar):\n{}\n"
-                    "Dirección publicada por el módulo; no verificada técnicamente. "
-                    "La URL puede ser una página de reproductor y no un medio directo. "
-                    "No se ha comprobado antes de mostrarla; se revisará al seleccionarla."
+                    "El proveedor anuncia este evento. La dirección de reproducción "
+                    "no se muestra y la disponibilidad no está verificada."
                 ).format(
                     match.get("home_team") or "", match.get("away_team") or "",
-                    match.get("kickoff_local") or "", source.get("source_channel") or source_label,
-                    source.get("url") or "",
+                    match.get("kickoff_local") or "", source_label,
                 ),
                 "mediatype": "video",
             })
-            if source.get("url_kind") != "player_page":
-                item.setProperty("IsPlayable", "true")
-            if source.get("url_kind") == "player_page":
-                item.addContextMenuItems([
-                    ("Mostrar dirección externa", "RunPlugin({})".format(
-                        action_url("show_candidate_url", url=source.get("url", ""), title=source_label)
-                    )),
-                ])
-                target_url = action_url("open_external_candidate", url=source.get("url", ""), title=source_label, legal=source.get("legal_status", "unknown"))
-            else:
-                item.addContextMenuItems([
-                    ("Mostrar dirección de vídeo", "RunPlugin({})".format(
-                        action_url("show_candidate_url", url=source.get("url", ""), title=source_label)
-                    )),
-                ])
-                target_url = action_url(
-                    "play_candidate", url=source.get("url", ""),
-                    title=match.get("name") or source_label,
-                    source=source.get("source_channel", ""),
-                    legal=source.get("legal_status", "unknown"),
-                    kind=source.get("url_kind", "unknown"),
-                    referer=(source.get("http_headers") or {}).get("Referer", ""),
-                    ua=(source.get("http_headers") or {}).get("User-Agent", ""),
-                )
-            xbmcplugin.addDirectoryItem(HANDLE, target_url, item, isFolder=False)
+            xbmcplugin.addDirectoryItem(
+                HANDLE, action_url("schedule"), item, isFolder=False
+            )
 
     for match, sources in grouped[:100]:
         when = "EN DIRECTO" if match.get("state") == "in" else (match.get("kickoff_local") or "Próximo")

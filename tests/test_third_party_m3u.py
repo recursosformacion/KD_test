@@ -15,14 +15,14 @@ class ThirdPartyM3UTests(unittest.TestCase):
             "teams": ["FC Barcelona", "Paris Saint-Germain"],
         }
 
-    def test_known_stale_daddylive_snapshot_is_identified(self):
-        self.assertTrue(third_party_m3u.is_known_stale_source(
+    def test_daddylive_feed_is_not_blacklisted_by_url(self):
+        self.assertFalse(third_party_m3u.is_known_stale_source(
             "https://raw.githubusercontent.com/jamie-203/daddylivehd-m3u/main/daddylive-events.m3u8"
         ))
 
-    def test_other_m3u_sources_are_not_marked_stale(self):
+    def test_feed_freshness_is_not_decided_from_url_alone(self):
         self.assertFalse(third_party_m3u.is_known_stale_source(
-            "https://example.org/current-events.m3u8"
+            "https://example.org/old-or-current-events.m3u8"
         ))
 
     def test_imports_soccer_event_as_pending_without_probing(self):
@@ -82,6 +82,67 @@ https://media.example/bundesliga.m3u8
         )
         self.assertEqual(candidates[1]["title"], "Bundesliga — Feed 1")
         self.assertEqual(matching_unverified_candidates(self.match, [candidates[1]]), [])
+
+    def test_current_provider_fixture_names_match_current_scoreboard_names(self):
+        # Names transcribed from the live public ZeroStreams Soccer catalogue
+        # and the 5-Dec-2026 public fixture schedule. URLs are inert test values.
+        titles = [
+            "Soccer | Aston Villa vs Crystal Palace",
+            "Soccer | Bayer Leverkusen vs M'gladbach",
+            "Soccer | Bournemouth vs Hull",
+            "Soccer | Brentford vs Manchester City",
+            "Soccer | Chelsea vs Liverpool",
+            "Soccer | Leeds vs Ipswich",
+            "Soccer | Lens vs Le Havre",
+            "Soccer | Lille vs Auxerre",
+            "Soccer | Manchester United vs Coventry City",
+            "Soccer | Monza vs Como",
+            "Soccer | Nottingham vs Brighton",
+        ]
+        playlist = "#EXTM3U\n" + "\n".join(
+            '#EXTINF:-1 group-title="Soccer",{}\nhttps://example.invalid/feed-{}.m3u8'.format(
+                title, index
+            )
+            for index, title in enumerate(titles)
+        )
+        candidates = parse_daddylive_event_playlist(playlist)
+        fixtures = [
+            ("Aston Villa", "Crystal Palace"),
+            ("Bayer 04 Leverkusen", "Borussia Mönchengladbach"),
+            ("AFC Bournemouth", "Hull City"),
+            ("Brentford", "Manchester City"),
+            ("Chelsea", "Liverpool"),
+            ("Leeds United", "Ipswich Town"),
+            ("Lens", "Le Havre AC"),
+            ("Lille", "Auxerre"),
+            ("Manchester United", "Coventry City"),
+            ("Monza", "Como 1907"),
+            ("Nottingham Forest", "Brighton and Hove Albion"),
+        ]
+        associations = []
+        for home, away in fixtures:
+            match = {
+                "home_team": home,
+                "away_team": away,
+                "teams": [home, away],
+            }
+            associations.append(matching_unverified_candidates(match, candidates))
+        self.assertEqual([len(rows) for rows in associations], [1] * 11)
+        self.assertEqual(
+            len({rows[0]["url"] for rows in associations}),
+            11,
+        )
+
+        # The four LaLiga fixtures on that date have no corresponding event
+        # title in this provider snapshot and must remain unassociated.
+        for home, away in (
+            ("Racing Santander", "Deportivo A Coruña"),
+            ("Rayo Vallecano", "Levante"),
+            ("Villarreal", "Real Sociedad"),
+            ("FC Barcelona", "Celta Vigo"),
+        ):
+            match = {"home_team": home, "away_team": away, "teams": [home, away]}
+            self.assertEqual(matching_unverified_candidates(match, candidates), [])
 
     def test_imports_plain_soccer_group_without_vlc_options(self):
         playlist = """#EXTM3U

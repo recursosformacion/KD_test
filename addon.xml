@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.45" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.46" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -14,6 +14,6 @@
     <reuselanguageinvoker>true</reuselanguageinvoker>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.45: vista "Partidos de hoy" con hora, competición y equipos; enlaces oficiales DAZN/Movistar Plus+; corrección de fechas inválidas, saltos de línea y asociación Barcelona/Espanyol.</news>
+    <news>0.10.46: vista "Partidos de hoy" con hora, competición y equipos; enlaces oficiales DAZN/Movistar Plus+; corrección de fechas inválidas, saltos de línea y alias de equipos en fuentes M3U.</news>
   </extension>
 </addon>
