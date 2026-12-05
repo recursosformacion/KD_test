@@ -427,91 +427,21 @@ def _create_custom_keyword_set(repo):
 
 
 def manage_keyword_sets():
-    try:
-        repo = repository()
-        sets = repo.list_keyword_sets()
-        enabled_count = sum(1 for s in sets if s["enabled"])
-        action = xbmcgui.Dialog().select(
-            "Palabras clave — {}/{} conjuntos activos".format(enabled_count, len(sets)),
-            [
-                "Activar / desactivar conjuntos para búsqueda automática",
-                "Crear conjunto personalizado (palabra a palabra)",
-                "Ver o editar conjuntos guardados",
-            ],
-        )
-        if action == 0:
-            labels = [
-                "{} ({} palabras){}".format(
-                    s["name"],
-                    len(s["keywords"]),
-                    "" if s["is_builtin"] else " [Personalizado]",
-                )
-                for s in sets
-            ]
-            preselect = [idx for idx, s in enumerate(sets) if s["enabled"]]
-            chosen = xbmcgui.Dialog().multiselect(
-                "Selecciona los conjuntos activos",
-                labels,
-                preselect=preselect,
-            )
-            if chosen is None:
-                return
-            chosen_set = set(chosen)
-            for idx, kset in enumerate(sets):
-                should_enable = idx in chosen_set
-                if kset["enabled"] != should_enable:
-                    repo.set_keyword_set_enabled(kset["name"], should_enable)
-            notify("{} conjunto(s) activos guardados.".format(len(chosen_set)))
-        elif action == 1:
-            _create_custom_keyword_set(repo)
-        elif action == 2:
-            if not sets:
-                notify("No hay conjuntos de palabras clave guardados.")
-                return
-            labels = [
-                "{} ({} palabras) — {}".format(
-                    s["name"],
-                    len(s["keywords"]),
-                    ", ".join(s["keywords"][:3]),
-                )
-                for s in sets
-            ]
-            idx = xbmcgui.Dialog().select("Conjuntos de palabras clave", labels)
-            if idx < 0:
-                return
-            chosen_set = sets[idx]
-            sub_options = [
-                "Ver palabras ({})".format(len(chosen_set["keywords"])),
-                "Añadir más palabras",
-            ]
-            if not chosen_set["is_builtin"]:
-                sub_options.append("Eliminar conjunto")
-            sub = xbmcgui.Dialog().select(chosen_set["name"], sub_options)
-            if sub == 0:
-                xbmcgui.Dialog().ok(chosen_set["name"], "\n".join(chosen_set["keywords"]))
-            elif sub == 1:
-                extra = []
-                while True:
-                    word = (xbmcgui.Dialog().input(
-                        "Nueva palabra para '{}' (vacío para terminar)".format(chosen_set["name"]),
-                        type=xbmcgui.INPUT_ALPHANUM,
-                    ) or "").strip()
-                    if not word:
-                        break
-                    extra.append(word)
-                if extra:
-                    repo.add_words_to_keyword_set(chosen_set["name"], extra)
-                    notify("Conjunto '{}' actualizado.".format(chosen_set["name"]))
-            elif sub == 2 and not chosen_set["is_builtin"]:
-                if xbmcgui.Dialog().yesno(
-                    "Eliminar conjunto",
-                    "¿Eliminar el conjunto '{}'?".format(chosen_set["name"]),
-                ):
-                    repo.delete_keyword_set(chosen_set["name"])
-                    notify("Conjunto eliminado.")
-    except Exception as exc:
-        log("Error al gestionar palabras clave: {}".format(exc), xbmc.LOGERROR)
-        notify("Error en palabras clave: {}".format(exc), icon=xbmcgui.NOTIFICATION_ERROR)
+    from resources.lib.keyword_management_ui import manage_keyword_sets as manage_sets
+    dialog = xbmcgui.Dialog()
+    manage_sets(
+        repository(),
+        dialog,
+        lambda message, level="info": notify(
+            message,
+            icon={
+                "warning": xbmcgui.NOTIFICATION_WARNING,
+                "error": xbmcgui.NOTIFICATION_ERROR,
+            }.get(level, xbmcgui.NOTIFICATION_INFO),
+        ),
+        lambda message: log(message, xbmc.LOGERROR),
+        input_type=xbmcgui.INPUT_ALPHANUM,
+    )
 
 
 class _QRInviteDialog(xbmcgui.WindowDialog):
