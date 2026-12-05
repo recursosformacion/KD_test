@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 
 CACHE_TTL_SECONDS = 300
 MAX_PLAYLIST_BYTES = 5 * 1024 * 1024
-USER_AGENT = "MatchFinder-Kodi/0.10.24"
+USER_AGENT = "MatchFinder-Kodi/0.10.25"
 SOCCER_GROUP_MARKERS = ("soccer", "football events")
 
 
