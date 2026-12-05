@@ -60,6 +60,8 @@ def parse_watchfooty_matches(payload):
             rows.append({
                 'title': title,
                 'source_channel': 'WatchFooty API · {} · {}'.format(stream.get('quality') or 'calidad s/d', stream.get('language') or 'idioma s/d'),
+                'audio_language': str(stream.get('language') or '').strip(),
+                'quality': str(stream.get('quality') or '').strip(),
                 'url': url,
                 'status': 'pending',
                 'availability': 'unknown',
