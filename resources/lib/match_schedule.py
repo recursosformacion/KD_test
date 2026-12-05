@@ -94,7 +94,7 @@ def parse_espn_scoreboard(payload, league_label=""):
     return matches
 
 
-MATCH_SCHEDULE_CACHE_TTL_SECONDS = 180
+MATCH_SCHEDULE_CACHE_TTL_SECONDS = 3600
 
 
 def _read_league_cache(cache_path):
@@ -130,7 +130,7 @@ def _write_league_cache(cache_path, payload):
 
 
 def _fetch_league(slug, label, timeout=8, cache_dir=None):
-    """Fetch a league calendar, reusing an identical request for three minutes."""
+    """Fetch a league calendar, reusing an identical request for one hour."""
     now = datetime.now().astimezone()
     months = [(now.year, now.month)]
     if now.day >= 25:
@@ -452,7 +452,7 @@ def broadcast_stream_matches_event(broadcast, match, max_kickoff_delta_seconds=1
 
 
 def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8, cache_dir=None):
-    """Fetch upcoming/live matches; identical league/month requests are cached for 180 seconds."""
+    """Fetch upcoming/live matches; identical league/month requests are cached for one hour."""
     target_leagues = list(leagues or DEFAULT_LEAGUES)
     all_matches = []
     with ThreadPoolExecutor(max_workers=min(6, len(target_leagues) or 1)) as pool:
