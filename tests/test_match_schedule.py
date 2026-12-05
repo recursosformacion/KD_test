@@ -40,6 +40,15 @@ class MatchScheduleTests(unittest.TestCase):
             ("Nottingham Forest", "Nottingham"),
             ("New England Revolution", "New England"),
             ("Sporting Lisbon", "Sporting CP"),
+            ("AFC Bournemouth", "Bournemouth"),
+            ("Hull City", "Hull"),
+            ("Leeds United", "Leeds"),
+            ("Ipswich Town", "Ipswich"),
+            ("Brighton and Hove Albion", "Brighton"),
+            ("Como 1907", "Como"),
+            ("Bayer 04 Leverkusen", "Bayer Leverkusen"),
+            ("Queens Park Rangers", "QPR"),
+            ("Rayo Vallecano", "Rayo"),
         ]
         for scoreboard_name, provider_name in cases:
             with self.subTest(scoreboard_name=scoreboard_name):
