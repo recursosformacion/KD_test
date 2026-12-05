@@ -7,7 +7,7 @@ resolve embeds, follow player chains, decrypt tokens, or claim legal authorizati
 import json
 import os
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 API_URL = 'https://api.watchfooty.st/api/v1/matches/football'
@@ -79,22 +79,32 @@ def parse_watchfooty_matches(payload):
     return rows
 
 
-def fetch_watchfooty_candidates(cache_path, timeout=10, force=False):
-    cached = ''
-    if cache_path and os.path.isfile(cache_path):
+def _read_cached_payload(cache_path):
+    if not cache_path or not os.path.isfile(cache_path):
+        return None, ''
+    try:
+        with open(cache_path, 'r', encoding='utf-8') as stream:
+            cached = stream.read(MAX_RESPONSE_BYTES + 1)
+        if not cached or len(cached) > MAX_RESPONSE_BYTES:
+            return None, ''
+        return json.loads(cached), cached
+    except (OSError, UnicodeError, ValueError):
+        return None, ''
+
+
+def _fetch_date_payload(date_value, cache_path, timeout=10, force=False):
+    cached_payload, cached_text = _read_cached_payload(cache_path)
+    if cached_payload is not None and not force:
         try:
-            with open(cache_path, 'r', encoding='utf-8') as stream:
-                cached = stream.read(MAX_RESPONSE_BYTES + 1)
-        except (OSError, UnicodeError):
-            cached = ''
-    if cached and not force and len(cached) <= MAX_RESPONSE_BYTES:
-        try:
-            payload = json.loads(cached)
             if time.time() - os.path.getmtime(cache_path) <= CACHE_TTL_SECONDS:
-                return parse_watchfooty_matches(payload)
-        except (ValueError, OSError):
+                return cached_payload
+        except OSError:
             pass
-    request = Request(API_URL, headers={'User-Agent': USER_AGENT, 'Accept': 'application/json'})
+
+    url = API_URL
+    if date_value:
+        url += '?' + urlencode({'date': date_value})
+    request = Request(url, headers={'User-Agent': USER_AGENT, 'Accept': 'application/json'})
     try:
         with urlopen(request, timeout=timeout) as response:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
@@ -108,11 +118,52 @@ def fetch_watchfooty_candidates(cache_path, timeout=10, force=False):
                 os.makedirs(parent)
             with open(cache_path, 'w', encoding='utf-8') as stream:
                 stream.write(text)
-        return parse_watchfooty_matches(payload)
+        return payload
     except Exception:
-        if cached:
-            try:
-                return parse_watchfooty_matches(json.loads(cached))
-            except ValueError:
-                pass
+        if cached_payload is not None:
+            return cached_payload
         raise
+
+
+def fetch_watchfooty_candidates(cache_path, timeout=10, force=False, dates=None):
+    """Fetch default current window or explicit UTC calendar dates from WatchFooty.
+
+    A per-date cache prevents one day's response from replacing another. The API
+    documents a 12h-past/12h-future default window, so fixture dates from ESPN
+    must be requested explicitly to cover the full schedule.
+    """
+    normalized_dates = []
+    for value in dates or []:
+        date_value = str(value or '').strip()[:10]
+        if len(date_value) == 10 and date_value[4] == '-' and date_value[7] == '-':
+            if date_value not in normalized_dates:
+                normalized_dates.append(date_value)
+    # No explicit dates retains the provider's documented rolling default.
+    requests = normalized_dates or ['']
+    all_rows = []
+    seen = set()
+    for date_value in requests:
+        suffix = date_value or 'rolling'
+        dated_cache = cache_path
+        if dated_cache and date_value:
+            dated_cache = '{}.{}.json'.format(cache_path, date_value)
+        payload = _fetch_date_payload(
+            date_value, dated_cache, timeout=timeout, force=force
+        )
+        for row in parse_watchfooty_matches(payload):
+            identity = (row.get('provider_event_id'), row.get('url', '').casefold())
+            if identity in seen:
+                continue
+            seen.add(identity)
+            all_rows.append(row)
+
+    owners = {}
+    for row in all_rows:
+        owners.setdefault(row['url'].casefold(), set()).add(
+            (row['event_home'].casefold(), row['event_away'].casefold())
+        )
+    for row in all_rows:
+        if len(owners.get(row['url'].casefold(), ())) > 1:
+            row['source_scope'] = 'shared'
+            row['source_scope_reason'] = 'La misma URL figura asociada a varios encuentros en WatchFooty.'
+    return all_rows
