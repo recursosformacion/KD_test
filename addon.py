@@ -817,6 +817,37 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
             if not team_only:
                 team_filter = home
 
+        # The agenda is deliberately a lightweight view: do not query broadcasters,
+        # channel catalogues, external playlists or stream validators until a fixture
+        # is opened. Kodi's Back navigation can then return to this list immediately.
+        if not match_id and not unmatched_only:
+            for match in matches[:200]:
+                home = match.get("home_team") or "Local"
+                away = match.get("away_team") or "Visitante"
+                when = match.get("kickoff_local") or "Hora por confirmar"
+                state = "EN DIRECTO" if match.get("state") == "in" else when
+                label = "{} · {} — {}".format(
+                    state, match.get("league") or "Fútbol",
+                    match.get("name") or "{} - {}".format(home, away),
+                )
+                add_item(
+                    label,
+                    action_url(
+                        "match_detail",
+                        match_id=match.get("id") or "",
+                        team="1" if team_only else "",
+                    ),
+                    is_folder=True,
+                )
+            if not matches:
+                add_item(
+                    "No hay partidos en la agenda consultada.",
+                    action_url("schedule", team="1" if team_only else ""),
+                    is_folder=False,
+                )
+            xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
+            return
+
         # Sources are tied to the event by TVEvents broadcaster metadata.
         # This includes public sports-channel feeds and previously verified candidates.
         candidates = []
@@ -1165,37 +1196,6 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False):
             )
         if not unmatched:
             add_item("No hay fuentes externas sin asociar.", action_url("schedule"), is_folder=False)
-        xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
-        return
-
-    if not match_id:
-        for match in matches[:200]:
-            home = match.get("home_team") or "Local"
-            away = match.get("away_team") or "Visitante"
-            when = match.get("kickoff_local") or "Hora por confirmar"
-            state = "EN DIRECTO" if match.get("state") == "in" else when
-            label = "{} · {} — {}".format(
-                state, match.get("league") or "Fútbol",
-                match.get("name") or "{} - {}".format(home, away),
-            )
-            add_item(
-                label,
-                action_url(
-                    "match_detail",
-                    match_id=match.get("id") or "",
-                    team="1" if team_only else "",
-                ),
-                is_folder=True,
-            )
-        if not team_only and external_candidates:
-            if candidates_without_event_match(external_candidates, matches):
-                add_item(
-                    "Fuentes de terceros sin asociar a un partido",
-                    action_url("unmatched_sources"),
-                    is_folder=True,
-                )
-        if not matches:
-            add_item("No hay partidos en la agenda consultada.", action_url("schedule", team="1" if team_only else ""), is_folder=False)
         xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
         return
 
