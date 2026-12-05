@@ -24,13 +24,6 @@ PAGE_SIZE = 30
 # Source addresses are rendered only when explicitly enabled and authorized.
 MATCH_SOURCE_URLS_VISIBLE = True
 
-STATUS_LABELS = {
-    "active": "Activo",
-    "pending": "Pendiente",
-    "suspect": "Sospechoso",
-    "archived": "Archivado",
-}
-
 AVAILABILITY_BADGES = {
     "hls": "Verificado",
     "direct_stream": "Verificado",
@@ -1069,18 +1062,8 @@ def manage_channel(channel):
     repo = repository()
     identifier = channel["identifier"]
     status = channel["status"]
-    options = []
-    if status == "pending":
-        options.append("Verificar ahora")
-    options.extend([
-        "Quitar de favoritos" if channel.get("is_favorite") else "Añadir a favoritos",
-        "Cambiar categoría",
-        "Activar / restaurar",
-        "Marcar como sospechoso",
-        "Archivar",
-        "Eliminar del catálogo",
-        "Volver",
-    ])
+    from resources.lib.channel_admin_service import channel_management_options
+    options = channel_management_options(channel)
     selected = xbmcgui.Dialog().select(
         "{} — {} ({})".format(
             channel["display_name"] or identifier,
@@ -1122,14 +1105,8 @@ def _pick_and_manage(title, channels):
     if not channels:
         notify("No hay canales en este grupo.")
         return
-    labels = []
-    for channel in channels[:150]:
-        label = channel["display_name"] or channel["identifier"]
-        rate = channel["validity_rate"]
-        subs = channel.get("subscribers") or 0
-        subs_txt = " · {} suscr.".format(subs) if subs else ""
-        suffix = " — {:.0f}% válidos".format(rate * 100) if rate is not None else ""
-        labels.append("{} [{}]{}{}".format(label, STATUS_LABELS[channel["status"]], subs_txt, suffix))
+    from resources.lib.channel_admin_service import channel_management_label
+    labels = [channel_management_label(channel) for channel in channels[:150]]
     chosen = xbmcgui.Dialog().select(title, labels)
     if chosen >= 0:
         manage_channel(channels[chosen])
@@ -1138,17 +1115,12 @@ def _pick_and_manage(title, channels):
 def manage_channels():
     try:
         repo = repository()
-        all_channels = repo.list_channels()
-        futbol_tg = [
-            ch for ch in all_channels
-            if ch.get("category") == "FUTBOL" or ch.get("source_type") in ("telegram", "manual")
-        ]
-        tdt_list = [ch for ch in all_channels if ch.get("category") == "TDT"]
-        radio_list = [ch for ch in all_channels if ch.get("category") == "RADIOS"]
-        other_list = [
-            ch for ch in all_channels
-            if ch.get("category") == "OTRAS" and ch.get("source_type") not in ("telegram", "manual")
-        ]
+        from resources.lib.channel_admin_service import group_channels_for_management
+        groups = group_channels_for_management(repo.list_channels())
+        futbol_tg = groups["football_telegram"]
+        tdt_list = groups["tdt"]
+        radio_list = groups["radio"]
+        other_list = groups["other"]
 
         selected = xbmcgui.Dialog().select(
             "Gestión de canales — ¿qué quieres gestionar?",
