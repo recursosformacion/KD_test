@@ -152,76 +152,14 @@ def admin_menu():
 # --- Hierarchical browsing (Category -> Country -> Region / Topic -> Paginated channels) ---
 
 def browse_category(category, country="", region="", topic="", page=0):
-    repo = repository()
-    page = max(0, int(page or 0))
-
-    # For TDT and RADIOS: Country -> Region -> Channels
-    if category in ("TDT", "RADIOS") and not country:
-        countries = repo.list_facets("country", category=category)
-        for facet in countries:
-            add_item(
-                "{} ({})".format(facet["value"], facet["count"]),
-                action_url("browse", category=category, country=facet["value"]),
-                is_folder=True,
-            )
-        add_item(
-            "+ Explorar cualquier país del mundo",
-            action_url("explore_world", category=category),
-            is_folder=False,
-        )
-        xbmcplugin.endOfDirectory(HANDLE)
-        return
-
-    if category in ("TDT", "RADIOS") and country and not region:
-        regions = repo.list_facets("region", category=category, country=country)
-        if len(regions) > 1:
-            add_item(
-                "Todos en {}".format(country),
-                action_url("browse", category=category, country=country, region="__ALL__"),
-                is_folder=True,
-            )
-            for facet in regions:
-                add_item(
-                    "{} ({})".format(facet["value"], facet["count"]),
-                    action_url("browse", category=category, country=country, region=facet["value"]),
-                    is_folder=True,
-                )
-            xbmcplugin.endOfDirectory(HANDLE)
-            return
-
-    # For OTRAS: filter by Topic or Country first
-    if category == "OTRAS" and not topic and not country:
-        topics = repo.list_facets("topic", category="OTRAS")
-        if topics:
-            for facet in topics:
-                add_item(
-                    "Temática: {} ({})".format(facet["value"], facet["count"]),
-                    action_url("browse", category="OTRAS", topic=facet["value"]),
-                    is_folder=True,
-                )
-        add_item(
-            "+ Explorar otras cadenas de cualquier país",
-            action_url("explore_world", category="OTRAS"),
-            is_folder=False,
-        )
-        if not topics:
-            # Show uncategorized OTRAS channels directly if none have topics yet
-            _render_channel_page(repo, category="OTRAS", page=page)
-            return
-        xbmcplugin.endOfDirectory(HANDLE)
-        return
-
-    effective_region = "" if region == "__ALL__" else region
-    _render_channel_page(
-        repo,
-        category=category,
-        country=country,
-        region=effective_region,
-        topic=topic,
-        page=page,
+    from resources.lib.channel_browse_ui import browse_category as render_browse_category
+    render_browse_category(
+        repository(), category, country, region, topic, page,
+        add_item=add_item,
+        action_url=action_url,
+        end_directory=lambda: xbmcplugin.endOfDirectory(HANDLE),
+        render_channel_page=_render_channel_page,
     )
-
-
 def _render_channel_page(repo, category="", country="", region="", topic="", favorites_only=False, page=0):
     offset = page * PAGE_SIZE
     rows = repo.query_channels(
