@@ -361,21 +361,12 @@ def matching_stream_candidates(match, candidates):
 def matching_unverified_candidates(match, candidates):
     """Return pending third-party HTTP candidates without probing them.
 
-    Event association is metadata-only; media validation is deferred until the
-    user selects a candidate for playback.
+    A URL can be associated with multiple fixtures; association is evaluated
+    independently for each match. Media validation is deferred until playback.
     """
     pending = []
     seen = set()
     rows = list(candidates or [])
-    url_event_owners = {}
-    for row in rows:
-        row_url = str(row.get("url") or "").strip().casefold()
-        if not row_url:
-            continue
-        # A repeated URL under distinct event labels is not an event-specific
-        # stream. Never infer match ownership from M3U labels in that case.
-        event_identity = frozenset(_normalise_words(row.get("title", "")))
-        url_event_owners.setdefault(row_url, set()).add(event_identity)
     for candidate in rows:
         if candidate.get("status") != "pending":
             continue
@@ -383,13 +374,9 @@ def matching_unverified_candidates(match, candidates):
         if not url.lower().startswith(("http://", "https://")):
             continue
         key = url.casefold()
-        owners = url_event_owners.get(key, set())
-        if (
-            candidate.get("source_scope") == "shared"
-            or len(owners) > 1
-            or key in seen
-            or not source_matches_event(candidate, match)
-        ):
+        # A URL may legitimately serve multiple fixtures. Evaluate association
+        # independently per match; deduplicate only inside this match's list.
+        if key in seen or not source_matches_event(candidate, match):
             continue
         seen.add(key)
         pending.append(candidate)
