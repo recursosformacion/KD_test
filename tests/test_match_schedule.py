@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import unittest
 
-from resources.lib.match_schedule import MATCH_SCHEDULE_CACHE_TTL_SECONDS, parse_espn_scoreboard, source_matches_event, matching_stream_candidates, broadcast_matches_event, broadcast_stream_matches_event, team_name_matches_filter, candidates_without_event_match
+from resources.lib.match_schedule import MATCH_SCHEDULE_CACHE_TTL_SECONDS, parse_espn_scoreboard, source_matches_event, matching_stream_candidates, matching_unverified_candidates, broadcast_matches_event, broadcast_stream_matches_event, team_name_matches_filter, candidates_without_event_match
 
 
 class MatchScheduleTests(unittest.TestCase):
@@ -134,6 +134,27 @@ class MatchScheduleTests(unittest.TestCase):
         self.assertTrue(team_name_matches_filter("Barça", "FC Barcelona"))
         self.assertFalse(team_name_matches_filter("Espanyol Barcelona", "Barcelona"))
         self.assertFalse(team_name_matches_filter("Barcelona B", "Barcelona"))
+
+
+    def test_same_url_can_be_associate_to_two_fixtures(self):
+        first = dict(self.match, kickoff_utc="2026-12-05T20:00:00Z")
+        second = dict(self.match, kickoff_utc="2026-12-06T20:00:00Z")
+        candidate = {
+            "title": "Barcelona vs PSG — emisión",
+            "url": "https://cdn.example/shared-feed.m3u8",
+            "status": "pending",
+            "source_scope": "shared",
+        }
+        expected = ["https://cdn.example/shared-feed.m3u8"]
+        self.assertEqual([row["url"] for row in matching_unverified_candidates(first, [candidate])], expected)
+        self.assertEqual([row["url"] for row in matching_unverified_candidates(second, [candidate])], expected)
+
+    def test_same_url_is_deduplicated_within_one_fixture(self):
+        candidates = [
+            {"title": "Barcelona vs PSG — emisión A", "url": "https://cdn.example/shared.m3u8", "status": "pending"},
+            {"title": "Barcelona vs PSG — emisión B", "url": "https://cdn.example/shared.m3u8", "status": "pending"},
+        ]
+        self.assertEqual(len(matching_unverified_candidates(self.match, candidates)), 1)
 
     def test_unassociated_candidates_are_separate_from_club_matches(self):
         candidates = [
