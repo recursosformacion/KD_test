@@ -1,6 +1,6 @@
 import unittest
 
-from resources.lib.event_sources import EventSourceRegistry
+from resources.lib.event_sources import (\n    EventSourceRegistry,\n    create_event_source_registry,\n    log_source_diagnostics,\n)
 
 
 class EventSourceRegistryTests(unittest.TestCase):
@@ -87,6 +87,51 @@ class EventSourceRegistryTests(unittest.TestCase):
         registry.register("same", "fixture", lambda **kwargs: [])
         with self.assertRaises(ValueError):
             registry.register("same", "broadcast", lambda **kwargs: [])
+
+
+    def test_default_registry_factory_registers_injected_providers(self):
+        calls = []
+        registry = create_event_source_registry(
+            fixture_fetcher=lambda **kwargs: calls.append(("fixture", kwargs)) or [{
+                "id": "fixture-1",
+                "home_team": "Home",
+                "away_team": "Away",
+            }],
+            broadcast_fetcher=lambda **kwargs: calls.append(("broadcast", kwargs)) or [{
+                "id": "broadcast-1",
+                "channels": ["Channel"],
+            }],
+        )
+
+        fixtures = registry.collect("fixture", timeout=7)
+        broadcasts = registry.collect("broadcast", timeout=9)
+
+        self.assertEqual([row["provider_id"] for row in fixtures.records], ["espn_fixtures"])
+        self.assertEqual([row["provider_id"] for row in broadcasts.records], ["tvevents_broadcasts"])
+        self.assertEqual(calls, [
+            ("fixture", {"timeout": 7}),
+            ("broadcast", {"timeout": 9}),
+        ])
+
+    def test_diagnostics_logger_formats_each_provider(self):
+        messages = []
+        collection = EventSourceRegistry()
+        collection.register("offline", "fixture", lambda **kwargs: (
+            (_ for _ in ()).throw(RuntimeError("network down"))
+        ))
+        result = collection.collect("fixture")
+
+        log_source_diagnostics(
+            result,
+            lambda message, level: messages.append((message, level)),
+            info_level="INFO",
+            warning_level="WARNING",
+        )
+
+        self.assertEqual(len(messages), 1)
+        self.assertIn("Fuente offline: estado=error", messages[0][0])
+        self.assertIn("network down", messages[0][0])
+        self.assertEqual(messages[0][1], "WARNING")
 
     def test_unknown_record_type_is_rejected(self):
         registry = EventSourceRegistry()
