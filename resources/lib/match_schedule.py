@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
+import os
 import re
 import unicodedata
 from urllib.request import Request, urlopen
@@ -93,37 +94,90 @@ def parse_espn_scoreboard(payload, league_label=""):
     return matches
 
 
-def _fetch_league(slug, label, timeout=8):
-    """Fetch the current calendar month, not ESPN's default previous-UTC-day slate.
+MATCH_SCHEDULE_CACHE_TTL_SECONDS = 180
 
-    ESPN's unparameterized scoreboard can point at yesterday in Spain and omit
-    tonight's fixtures. The monthly form returns the whole month; limit avoids
-    the endpoint's small default page size.
-    """
+
+def _read_league_cache(cache_path):
+    if not cache_path or not os.path.isfile(cache_path):
+        return None
+    try:
+        if datetime.now().timestamp() - os.path.getmtime(cache_path) > MATCH_SCHEDULE_CACHE_TTL_SECONDS:
+            return None
+        with open(cache_path, "r", encoding="utf-8") as stream:
+            payload = json.load(stream)
+        return payload if isinstance(payload, dict) else None
+    except (OSError, ValueError, UnicodeError):
+        return None
+
+
+def _write_league_cache(cache_path, payload):
+    if not cache_path:
+        return
+    temporary = cache_path + ".tmp"
+    try:
+        parent = os.path.dirname(os.path.abspath(cache_path))
+        if not os.path.isdir(parent):
+            os.makedirs(parent)
+        with open(temporary, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream, ensure_ascii=False)
+        os.replace(temporary, cache_path)
+    except OSError:
+        try:
+            if os.path.exists(temporary):
+                os.remove(temporary)
+        except OSError:
+            pass
+
+
+def _fetch_league(slug, label, timeout=8, cache_dir=None):
+    """Fetch a league calendar, reusing an identical request for three minutes."""
     now = datetime.now().astimezone()
     months = [(now.year, now.month)]
-    # Include next month near month-end so upcoming fixtures are not cut off.
     if now.day >= 25:
         next_month = 1 if now.month == 12 else now.month + 1
         next_year = now.year + 1 if now.month == 12 else now.year
         months.append((next_year, next_month))
 
     all_rows = []
+    safe_slug = re.sub(r"[^a-zA-Z0-9_.-]", "_", slug)
     for year, month in months:
-        url = "{}?dates={:04d}{:02d}&limit=500".format(
-            ESPN_SCOREBOARD_URL.format(slug=slug), year, month
+        cache_path = (
+            os.path.join(cache_dir, "match_schedule_{}_{:04d}{:02d}.json")
+            .format(safe_slug, year, month)
+            if cache_dir else ""
         )
-        try:
-            req = Request(
-                url,
-                headers={"User-Agent": "MatchFinder-Kodi/0.10.17", "Accept": "application/json"},
+        payload = _read_league_cache(cache_path)
+        if payload is None:
+            url = "{}?dates={:04d}{:02d}&limit=500".format(
+                ESPN_SCOREBOARD_URL.format(slug=slug), year, month
             )
-            with urlopen(req, timeout=timeout) as resp:
-                payload = json.loads(resp.read().decode("utf-8", "replace"))
-            all_rows.extend(parse_espn_scoreboard(payload, league_label=label))
-        except Exception as exc:
-            log("No se pudo cargar agenda para {} ({:04d}-{:02d}): {}".format(
-                label, year, month, exc))
+            try:
+                req = Request(
+                    url,
+                    headers={"User-Agent": "MatchFinder-Kodi/0.10.17", "Accept": "application/json"},
+                )
+                with urlopen(req, timeout=timeout) as resp:
+                    payload = json.loads(resp.read().decode("utf-8", "replace"))
+                if not isinstance(payload, dict):
+                    raise ValueError("ESPN no devolvió un objeto JSON de agenda.")
+                _write_league_cache(cache_path, payload)
+            except Exception as exc:
+                # A stale snapshot is preferable to an empty agenda during a
+                # temporary provider outage; it is never treated as fresh.
+                stale = None
+                if cache_path and os.path.isfile(cache_path):
+                    try:
+                        with open(cache_path, "r", encoding="utf-8") as stream:
+                            stale = json.load(stream)
+                    except (OSError, ValueError, UnicodeError):
+                        stale = None
+                if isinstance(stale, dict):
+                    payload = stale
+                else:
+                    log("No se pudo cargar agenda para {} ({:04d}-{:02d}): {}".format(
+                        label, year, month, exc))
+                    continue
+        all_rows.extend(parse_espn_scoreboard(payload, league_label=label))
     return all_rows
 
 
@@ -397,13 +451,13 @@ def broadcast_stream_matches_event(broadcast, match, max_kickoff_delta_seconds=1
     return delta <= max_kickoff_delta_seconds
 
 
-def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8):
-    """Fetch upcoming/live matches across major football leagues, optionally filtered by team."""
+def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8, cache_dir=None):
+    """Fetch upcoming/live matches; identical league/month requests are cached for 180 seconds."""
     target_leagues = list(leagues or DEFAULT_LEAGUES)
     all_matches = []
     with ThreadPoolExecutor(max_workers=min(6, len(target_leagues) or 1)) as pool:
         futures = [
-            pool.submit(_fetch_league, slug, label, timeout)
+            pool.submit(_fetch_league, slug, label, timeout, cache_dir)
             for slug, label in target_leagues
         ]
         for fut in futures:
