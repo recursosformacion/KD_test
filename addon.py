@@ -1060,15 +1060,26 @@ def show_match_schedule(team_only=False):
                 "title": "{} — {}".format(match.get("name") or "Partido", source_label),
                 "plot": (
                     "{} vs {}\\n{}\\nFuente: {}\\n"
-                    "Fuente candidata de terceros. No se ha comprobado antes de mostrarla. "
+                    "Dirección de vídeo candidata (sin verificar):\\n{}\\n"
+                    "Fuente de terceros. No se ha comprobado antes de mostrarla. "
                     "La comprobación se realizará al seleccionarla."
                 ).format(
                     match.get("home_team") or "", match.get("away_team") or "",
                     match.get("kickoff_local") or "", source.get("source_channel") or source_label,
+                    source.get("url") or "",
                 ),
                 "mediatype": "video",
             })
             item.setProperty("IsPlayable", "true")
+            item.addContextMenuItems([
+                ("Mostrar dirección de vídeo", "RunPlugin({})".format(
+                    action_url(
+                        "show_candidate_url",
+                        url=source.get("url", ""),
+                        title=source_label,
+                    )
+                )),
+            ])
             xbmcplugin.addDirectoryItem(
                 HANDLE,
                 action_url(
