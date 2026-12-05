@@ -216,14 +216,30 @@ def matching_unverified_candidates(match, candidates):
     """
     pending = []
     seen = set()
-    for candidate in candidates or []:
+    rows = list(candidates or [])
+    url_event_owners = {}
+    for row in rows:
+        row_url = str(row.get("url") or "").strip().casefold()
+        if not row_url:
+            continue
+        # A repeated URL under distinct event labels is not an event-specific
+        # stream. Never infer match ownership from M3U labels in that case.
+        event_identity = frozenset(_normalise_words(row.get("title", "")))
+        url_event_owners.setdefault(row_url, set()).add(event_identity)
+    for candidate in rows:
         if candidate.get("status") != "pending":
             continue
         url = str(candidate.get("url") or "").strip()
         if not url.lower().startswith(("http://", "https://")):
             continue
         key = url.casefold()
-        if key in seen or not source_matches_event(candidate, match):
+        owners = url_event_owners.get(key, set())
+        if (
+            candidate.get("source_scope") == "shared"
+            or len(owners) > 1
+            or key in seen
+            or not source_matches_event(candidate, match)
+        ):
             continue
         seen.add(key)
         pending.append(candidate)
