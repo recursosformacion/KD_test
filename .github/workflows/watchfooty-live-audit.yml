@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'tools/audit_watchfooty_live.py'
+      - 'resources/lib/threecat_live.py'
       - '.github/workflows/watchfooty-live-audit.yml'
 
 jobs:
