@@ -1100,11 +1100,11 @@ def show_match_schedule(team_only=False):
             "mediatype": "video",
         })
         official_items = []
+        official_urls = set()
         for announced_channel in channels:
             official = official_broadcaster_page(announced_channel)
-            if official and official["url"] not in {
-                entry[1].split("url=")[-1] for entry in official_items
-            }:
+            if official and official["url"] not in official_urls:
+                official_urls.add(official["url"])
                 official_items.append((
                     "Abrir {} (web oficial)".format(official["label"]),
                     "RunPlugin({})".format(action_url(
