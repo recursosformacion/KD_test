@@ -81,6 +81,12 @@ No mezclar legal_status y availability: un enlace puede responder y ser rojo, o 
 - XStreamPro: https://github.com/Pesicp/XStreamPro
 - Kodi third-party repositories guidance: https://kodi.wiki/view/3rd_party_add-on_repositories
 
-## Estado de validación en MatchFinder 0.10.25
+## Estado de validación en MatchFinder 0.10.26 (5-12-2026)
 
-La compilación y las pruebas unitarias pasan, pero la auditoría en vivo de WatchFooty no pudo completarse: el runner de GitHub Actions no pudo resolver por DNS `api.watchfooty.st` (`socket.gaierror`). Esto es un fallo de conectividad del entorno de auditoría, no una respuesta HTTP del proveedor. Por tanto, no se certifica que la API esté operativa ni que publique streams en este momento. El empaquetado automático se ha desactivado temporalmente; solo se permitirá generar un ZIP manual tras completar la comprobación en vivo.
+La integración WatchFooty sigue sin estar validada en producción. La auditoría ejecutada desde GitHub Actions consultó las fechas actuales mediante `date=YYYY-MM-DD`, pero el runner no pudo resolver `api.watchfooty.st` (`socket.gaierror: [Errno -2] Name or service not known`). No hubo respuesta HTTP: no debe interpretarse como un 4xx/5xx ni como prueba definitiva de que el servicio esté caído para todos los usuarios. La documentación pública confirma el esquema de partidos y streams, pero no confirma que el host API siga operativo hoy.
+
+La asociación de candidatos WatchFooty se ha endurecido: exige coincidencia de los dos equipos estructurados y un timestamp del encuentro dentro de una ventana de cuatro horas respecto al kickoff ESPN. Se admite que el proveedor invierta local/visitante; no se acepta una coincidencia basada solo en el título si existen campos estructurados. Sin timestamp o con equipos distintos, el candidato no se asigna al partido. Esto evita asociar un embed a otro encuentro entre los mismos clubes.
+
+La validación automatizada del código pasa (94 pruebas, compilación Python y XML). Eso no acredita conectividad con WatchFooty ni reproducción de embeds. No se debe generar ni distribuir un ZIP como versión probada hasta superar la auditoría de API y comprobar una fuente autorizada reproducible en Kodi. La URL de WatchFooty se mantiene como página externa pendiente, no como HLS ni como medio directo.
+
+La reputación de seguridad del dominio también requiere cautela: fuentes de terceros han publicado alertas de phishing/malware para `watchfooty.st`, y agregadores de avisos de copyright registran notificaciones contra el dominio. Son señales de riesgo del dominio y del servicio, no evidencia suficiente para declarar ilícita cada URL individual. Mantener `legal_status=unknown` hasta disponer de evidencia específica y bloquear cualquier solicitud de credenciales o datos de pago.
