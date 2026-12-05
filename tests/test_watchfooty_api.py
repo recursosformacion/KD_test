@@ -18,6 +18,15 @@ class WatchFootyApiTests(unittest.TestCase):
         self.assertEqual(rows[0]['url_kind'], 'player_page')
         self.assertEqual(rows[0]['provider'], 'watchfooty_api')
 
+    def test_watchfooty_urls_are_always_embeds_even_with_media_suffix(self):
+        rows = parse_watchfooty_matches([{
+            'sport': 'football',
+            'teams': {'home': {'name': 'A'}, 'away': {'name': 'B'}},
+            'streams': [{'url': 'https://player.example/live.m3u8'}],
+        }])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['url_kind'], 'player_page')
+
     def test_excludes_nsfw_and_non_football(self):
         rows = parse_watchfooty_matches([{
             'sport': 'basketball', 'teams': {'home': {'name': 'A'}, 'away': {'name': 'B'}},
