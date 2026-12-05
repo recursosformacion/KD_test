@@ -824,6 +824,7 @@ def show_match_schedule(team_only=False):
                             "status": "active",
                             "availability": "hls",
                             "source_kind": "linear_channel",
+                            "event_id": str(match.get("id") or ""),
                         })
                 else:
                     log("El HLS oficial de Esport3 no ha superado la comprobación: {}".format(
@@ -891,6 +892,7 @@ def show_match_schedule(team_only=False):
                             "status": "active",
                             "availability": result.get("availability"),
                             "source_kind": "linear_channel",
+                            "event_id": str(match.get("id") or ""),
                         })
                     except Exception as exc:
                         log("No se pudo comprobar el canal deportivo {}: {}".format(
@@ -1061,10 +1063,7 @@ def show_match_schedule(team_only=False):
     for match in matches:
         rows = [
             row for row in linear_candidates
-            if broadcast_matches_event({
-                "home_team": match.get("home_team"),
-                "away_team": match.get("away_team"),
-            }, match)
+            if str(row.get("event_id") or "") == str(match.get("id") or "")
             and match.get("state") == "in"
         ]
         if rows:
