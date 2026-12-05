@@ -262,7 +262,12 @@ def matching_stream_candidates(match, candidates):
         if candidate.get("availability") not in ("hls", "direct_stream"):
             continue
         # A linear broadcaster feed is not proof of an event-specific stream.
-        if candidate.get("source_kind") == "linear_channel":
+        source_label = str(candidate.get("source_channel") or "").casefold()
+        if (
+            candidate.get("source_kind") == "linear_channel"
+            or source_label.startswith("iptv-org")
+            or source_label == "3cat esport3"
+        ):
             continue
         url = str(candidate.get("url") or "").strip()
         if not url.lower().startswith(("http://", "https://")):
