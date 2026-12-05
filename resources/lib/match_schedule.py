@@ -261,6 +261,9 @@ def matching_stream_candidates(match, candidates):
             continue
         if candidate.get("availability") not in ("hls", "direct_stream"):
             continue
+        # A linear broadcaster feed is not proof of an event-specific stream.
+        if candidate.get("source_kind") == "linear_channel":
+            continue
         url = str(candidate.get("url") or "").strip()
         if not url.lower().startswith(("http://", "https://")):
             continue
