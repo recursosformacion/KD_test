@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import unittest
 
-from resources.lib.match_schedule import parse_espn_scoreboard, source_matches_event, matching_stream_candidates, broadcast_matches_event, broadcast_stream_matches_event, team_name_matches_filter
+from resources.lib.match_schedule import parse_espn_scoreboard, source_matches_event, matching_stream_candidates, broadcast_matches_event, broadcast_stream_matches_event, team_name_matches_filter, candidates_without_event_match
 
 
 class MatchScheduleTests(unittest.TestCase):
@@ -131,6 +131,25 @@ class MatchScheduleTests(unittest.TestCase):
         self.assertTrue(team_name_matches_filter("Barça", "FC Barcelona"))
         self.assertFalse(team_name_matches_filter("Espanyol Barcelona", "Barcelona"))
         self.assertFalse(team_name_matches_filter("Barcelona B", "Barcelona"))
+
+    def test_unassociated_candidates_are_separate_from_club_matches(self):
+        candidates = [
+            {"title": "Bundesliga — Feed 1", "url": "https://cdn.example/bundesliga.m3u8", "status": "pending"},
+            {"title": "Barcelona vs PSG — Feed 1", "url": "https://cdn.example/barca-psg.m3u8", "status": "pending"},
+        ]
+        self.assertEqual(
+            [row["url"] for row in candidates_without_event_match(candidates, [self.match])],
+            ["https://cdn.example/bundesliga.m3u8"],
+        )
+
+    def test_unassociated_candidate_urls_are_preserved(self):
+        candidate = {
+            "title": "Bundesliga — Feed 1",
+            "url": "https://cdn.example/bundesliga.m3u8",
+            "status": "pending",
+        }
+        result = candidates_without_event_match([candidate], [self.match])
+        self.assertEqual(result[0]["url"], "https://cdn.example/bundesliga.m3u8")
 
     def test_rejects_generic_sports_source(self):
         candidate = {"title": "Live football HD", "source_channel": "Sports TV"}
