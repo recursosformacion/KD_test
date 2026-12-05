@@ -327,6 +327,17 @@ def matching_unverified_candidates(match, candidates):
     return pending
 
 
+
+def candidates_without_event_match(candidates, matches):
+    """Return pending candidates that cannot be tied to any listed fixture."""
+    rows = list(candidates or [])
+    fixtures = list(matches or [])
+    return [
+        row for row in rows
+        if not any(matching_unverified_candidates(match, [row]) for match in fixtures)
+    ]
+
+
 def broadcast_matches_event(broadcast, match):
     """Match a TV broadcast row to an ESPN fixture using both opponents."""
     candidate = {
