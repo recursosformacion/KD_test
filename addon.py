@@ -753,13 +753,12 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
         add_unverified_source_items,
         add_verified_source_items,
     )
-    from resources.lib.broadcast_schedule import retain_future_broadcasts
+    from resources.lib.broadcast_schedule import is_spanish_channel, retain_future_broadcasts
     from resources.lib.event_sources import create_event_source_registry, log_source_diagnostics
     from resources.lib.match_schedule import (
         broadcast_matches_event,
         broadcast_stream_matches_event,
         candidates_without_event_match,
-        fetch_upcoming_matches,
         matching_stream_candidates,
         matching_unverified_candidates,
         matches_on_local_date,
