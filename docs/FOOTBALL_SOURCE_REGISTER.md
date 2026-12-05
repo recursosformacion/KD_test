@@ -100,4 +100,4 @@ Las entradas de agenda incluyen accesos contextuales a los reproductores web ofi
 
 La asociación de canales lineales se conserva mediante el ID exacto del evento ESPN para evitar que un canal asignado a un partido se replique sobre otro encuentro de los mismos equipos.
 
-**Validación de código:** 97 pruebas, compilación Python y validación XML superadas en GitHub Actions para el commit `079b277`. La integración WatchFooty continúa sin validación de conectividad: la auditoría DNS no obtuvo respuesta de `api.watchfooty.st`. No se ha probado reproducción en Raspberry/Kodi.
+**Validación de código:** 101 pruebas, compilación Python y validación XML superadas en GitHub Actions para el commit `079b277`. La integración WatchFooty continúa sin validación de conectividad: la auditoría DNS no obtuvo respuesta de `api.watchfooty.st`. No se ha probado reproducción en Raspberry/Kodi.
