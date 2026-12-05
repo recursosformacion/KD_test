@@ -115,9 +115,9 @@ La lista que estaba configurada por defecto, `jamie-203/daddylivehd-m3u/daddyliv
 
 No se deben confundir las 76 filas con URL única con 76 emisiones válidas: ninguna coincidió con los 113 encuentros actuales y no se solicitó ninguna de esas URL. Esta auditoría solo comprobó metadatos; no hizo peticiones a los servidores de vídeo.
 
-**Validación de código:** 107 pruebas, compilación Python y validación XML superadas en GitHub Actions. WatchFooty continúa sin resolver por DNS desde el runner; 3Cat devuelve un bloqueo geográfico HTTP 403 desde GitHub Actions. No se ha certificado reproducción en el Kodi/Raspberry del usuario.
+**Validación de código:** 108 pruebas, compilación Python y validación XML superadas en GitHub Actions. WatchFooty continúa sin resolver por DNS desde el runner; 3Cat devuelve un bloqueo geográfico HTTP 403 desde GitHub Actions. No se ha certificado reproducción en el Kodi/Raspberry del usuario.
 
 
 ## WatchFooty: recuperación por mirror web
 
-Se añade `https://www.watchfooty.top/api/v1/matches/football` como primer mirror de metadatos, seguido del subdominio API original y el mirror `www.watchfooty.st`. El mirror `watchfooty.top` responde como sitio web público; la auditoría automatizada comprobará ahora si también entrega el JSON de partidos por fecha. Solo se consumen campos de metadatos y URLs que publique la API; los embeds siguen sin resolverse ni transformarse.
+Se comprobó `https://www.watchfooty.top/api/v1/matches/football` y devuelve HTTP 404; por tanto no se conserva como mirror API. El cliente prueba el subdominio API original y `www.watchfooty.st`; ambos siguen sin resolver por DNS desde GitHub Actions. La página web de `watchfooty.top` sí carga, pero muestra cero partidos en el índice consultado y no demuestra que su API esté disponible. Solo se consumen metadatos; los embeds no se resuelven ni transforman.
