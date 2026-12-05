@@ -412,32 +412,18 @@ def _prompt_channel(title):
 
 
 def _create_custom_keyword_set(repo):
-    name = (xbmcgui.Dialog().input(
-        "Nombre del conjunto personalizado",
-        type=xbmcgui.INPUT_ALPHANUM,
-    ) or "").strip()
-    if not name:
-        return None
-
-    words = []
-    while True:
-        prompt = "Palabra clave #{} para '{}' (vacío para terminar)".format(len(words) + 1, name)
-        word = (xbmcgui.Dialog().input(prompt, type=xbmcgui.INPUT_ALPHANUM) or "").strip()
-        if not word:
-            break
-        words.append(word)
-
-    if not words:
-        notify("No se introdujo ninguna palabra clave.", icon=xbmcgui.NOTIFICATION_WARNING)
-        return None
-
-    try:
-        saved = repo.save_keyword_set(name, words, enabled=True)
-        notify("Conjunto '{}' guardado ({} palabras).".format(saved["name"], len(saved["keywords"])))
-        return saved
-    except Exception as exc:
-        notify("No se pudo guardar: {}".format(exc), icon=xbmcgui.NOTIFICATION_ERROR)
-        return None
+    from resources.lib.keyword_set_ui import create_custom_keyword_set
+    return create_custom_keyword_set(
+        repo,
+        lambda heading: xbmcgui.Dialog().input(heading, type=xbmcgui.INPUT_ALPHANUM),
+        lambda message, level="info": notify(
+            message,
+            icon={
+                "warning": xbmcgui.NOTIFICATION_WARNING,
+                "error": xbmcgui.NOTIFICATION_ERROR,
+            }.get(level, xbmcgui.NOTIFICATION_INFO),
+        ),
+    )
 
 
 def manage_keyword_sets():
