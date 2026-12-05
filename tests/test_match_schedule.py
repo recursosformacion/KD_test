@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
 import unittest
 
-from resources.lib.match_schedule import parse_espn_scoreboard, source_matches_event, matching_stream_candidates, broadcast_matches_event, broadcast_stream_matches_event, team_name_matches_filter, candidates_without_event_match
+from resources.lib.match_schedule import MATCH_SCHEDULE_CACHE_TTL_SECONDS, parse_espn_scoreboard, source_matches_event, matching_stream_candidates, broadcast_matches_event, broadcast_stream_matches_event, team_name_matches_filter, candidates_without_event_match
 
 
 class MatchScheduleTests(unittest.TestCase):
+    def test_espn_calendar_cache_is_one_hour(self):
+        self.assertEqual(MATCH_SCHEDULE_CACHE_TTL_SECONDS, 3600)
+
     def setUp(self):
         self.match = {
             "name": "Barcelona vs. Paris Saint-Germain",
