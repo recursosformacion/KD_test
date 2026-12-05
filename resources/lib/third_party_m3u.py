@@ -14,8 +14,16 @@ from urllib.request import Request, urlopen
 
 CACHE_TTL_SECONDS = 300
 MAX_PLAYLIST_BYTES = 5 * 1024 * 1024
-USER_AGENT = "MatchFinder-Kodi/0.10.26"
+USER_AGENT = "MatchFinder-Kodi/0.10.29"
 SOCCER_GROUP_MARKERS = ("soccer", "football events")
+KNOWN_STALE_SOURCE_URLS = frozenset({
+    "https://raw.githubusercontent.com/jamie-203/daddylivehd-m3u/main/daddylive-events.m3u8",
+})
+
+
+def is_known_stale_source(playlist_url):
+    """Reject the archived DaddyLive snapshot last updated on 2025-09-21."""
+    return str(playlist_url or "").strip().casefold() in KNOWN_STALE_SOURCE_URLS
 
 
 def _valid_http_url(value):
