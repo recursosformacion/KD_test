@@ -6,17 +6,6 @@ playback remain in addon.py and their existing service modules.
 """
 
 
-def _add_item(xbmcgui, xbmcplugin, handle, target, label, plot,
-              is_folder=False, label2=None, playable=False, context_items=None):
-    item = xbmcgui.ListItem(label=label, label2=label2 or "")
-    item.setInfo("video", {"title": label, "plot": plot, "mediatype": "video"})
-    if playable:
-        item.setProperty("IsPlayable", "true")
-    if context_items:
-        item.addContextMenuItems(context_items)
-    xbmcplugin.addDirectoryItem(handle, target, item, isFolder=is_folder)
-
-
 def _may_show_url(source, show_source_urls):
     """Only show a URL when explicitly enabled and its rights status is authorized."""
     return bool(
