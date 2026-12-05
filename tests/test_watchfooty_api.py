@@ -1,6 +1,10 @@
+import json
+import os
+import tempfile
 import unittest
+from unittest.mock import patch
 
-from resources.lib.watchfooty_api import parse_watchfooty_matches
+from resources.lib.watchfooty_api import fetch_watchfooty_candidates, parse_watchfooty_matches
 
 
 class WatchFootyApiTests(unittest.TestCase):
@@ -49,6 +53,48 @@ class WatchFootyApiTests(unittest.TestCase):
             'streams': [{'url': 'https://player.example/nsfw', 'nsfw': True}],
         }])
         self.assertEqual(rows, [])
+
+    def test_fetch_requests_each_fixture_date_and_deduplicates_results(self):
+        payloads = {
+            '2026-12-05': [{
+                'matchId': 'm1', 'sport': 'football',
+                'teams': {'home': {'name': 'A'}, 'away': {'name': 'B'}},
+                'streams': [{'url': 'https://player.example/m1'}],
+            }],
+            '2026-12-07': [{
+                'matchId': 'm2', 'sport': 'football',
+                'teams': {'home': {'name': 'C'}, 'away': {'name': 'D'}},
+                'streams': [{'url': 'https://player.example/m2'}],
+            }],
+        }
+
+        class FakeResponse:
+            def __init__(self, body):
+                self.body = body
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, _limit):
+                return json.dumps(self.body).encode('utf-8')
+
+        requested = []
+        def fake_urlopen(request, timeout=10):
+            requested.append(request.full_url)
+            date_value = request.full_url.split('date=')[-1]
+            return FakeResponse(payloads[date_value])
+
+        with tempfile.TemporaryDirectory() as folder:
+            cache = os.path.join(folder, 'watchfooty.json')
+            with patch('resources.lib.watchfooty_api.urlopen', side_effect=fake_urlopen):
+                rows = fetch_watchfooty_candidates(
+                    cache, dates=['2026-12-05', '2026-12-07', '2026-12-05']
+                )
+
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(len(requested), 2)
+        self.assertTrue(any('date=2026-12-05' in url for url in requested))
+        self.assertTrue(any('date=2026-12-07' in url for url in requested))
 
     def test_marks_url_shared_between_matches(self):
         common = {'url': 'https://player.example/shared'}
