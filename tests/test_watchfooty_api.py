@@ -96,7 +96,7 @@ class WatchFootyApiTests(unittest.TestCase):
         self.assertTrue(any('date=2026-12-05' in url for url in requested))
         self.assertTrue(any('date=2026-12-07' in url for url in requested))
 
-    def test_fetch_falls_back_to_watchfooty_top_mirror(self):
+    def test_fetch_falls_back_to_watchfooty_st_mirror(self):
         payload = [{
             'matchId': 'mirror-match',
             'sport': 'football',
@@ -125,8 +125,8 @@ class WatchFootyApiTests(unittest.TestCase):
                 rows = fetch_watchfooty_candidates(cache, force=True, dates=['2026-12-05'])
 
         self.assertEqual(len(rows), 1)
-        self.assertIn("www.watchfooty.top", requested[0])
-        self.assertIn("api.watchfooty.st", requested[1])
+        self.assertIn("api.watchfooty.st", requested[0])
+        self.assertIn("www.watchfooty.st", requested[1])
 
     def test_marks_url_shared_between_matches(self):
         common = {'url': 'https://player.example/shared'}
