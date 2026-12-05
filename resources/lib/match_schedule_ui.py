@@ -187,3 +187,59 @@ def add_verified_source_items(groups, *, xbmcgui, xbmcplugin, handle, action_url
             )
             count += 1
     return count
+
+
+
+def add_fixture_items(matches, *, xbmcgui, xbmcplugin, handle, action_url,
+                      team_only=False, today_only=False, add_item=None):
+    """Render the fixture agenda without performing source discovery."""
+    count = 0
+    for match in (matches or [])[:200]:
+        home = match.get("home_team") or "Local"
+        away = match.get("away_team") or "Visitante"
+        when = (
+            match.get("kickoff_time" if today_only else "kickoff_local")
+            or match.get("kickoff_local")
+            or "Hora por confirmar"
+        )
+        if match.get("state") == "in":
+            detail = str(match.get("status_detail") or "").strip()
+            state = "EN DIRECTO{}".format(" · " + detail if detail else "")
+        else:
+            state = when
+        label = "{} · {} · {} - {}".format(
+            state,
+            match.get("league") or "Fútbol",
+            home,
+            away,
+        )
+        target = action_url(
+            "match_detail",
+            match_id=match.get("id") or "",
+            team="1" if team_only else "",
+            today="1" if today_only else "",
+        )
+        if add_item is not None:
+            add_item(label, target, is_folder=True)
+        else:
+            item = xbmcgui.ListItem(label=label)
+            xbmcplugin.addDirectoryItem(handle, target, item, isFolder=True)
+        count += 1
+
+    if not count:
+        message = (
+            "No hay partidos de hoy en las competiciones consultadas."
+            if today_only
+            else "No hay partidos en la agenda consultada."
+        )
+        target = action_url(
+            "schedule",
+            team="1" if team_only else "",
+            today="1" if today_only else "",
+        )
+        if add_item is not None:
+            add_item(message, target, is_folder=False)
+        else:
+            item = xbmcgui.ListItem(label=message)
+            xbmcplugin.addDirectoryItem(handle, target, item, isFolder=False)
+    return count
