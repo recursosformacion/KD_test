@@ -12,7 +12,6 @@ from urllib.request import Request, urlopen
 
 API_URL = 'https://api.watchfooty.st/api/v1/matches/football'
 API_URLS = (
-    'https://www.watchfooty.top/api/v1/matches/football',
     API_URL,
     'https://www.watchfooty.st/api/v1/matches/football',
 )
