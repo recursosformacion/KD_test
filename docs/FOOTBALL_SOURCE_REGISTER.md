@@ -80,3 +80,7 @@ No mezclar legal_status y availability: un enlace puede responder y ser rojo, o 
 - Legal IPTV: https://github.com/gambiarras/legal-iptv
 - XStreamPro: https://github.com/Pesicp/XStreamPro
 - Kodi third-party repositories guidance: https://kodi.wiki/view/3rd_party_add-on_repositories
+
+## Estado de validación en MatchFinder 0.10.25
+
+La compilación y las pruebas unitarias pasan, pero la auditoría en vivo de WatchFooty no pudo completarse: el runner de GitHub Actions no pudo resolver por DNS `api.watchfooty.st` (`socket.gaierror`). Esto es un fallo de conectividad del entorno de auditoría, no una respuesta HTTP del proveedor. Por tanto, no se certifica que la API esté operativa ni que publique streams en este momento. El empaquetado automático se ha desactivado temporalmente; solo se permitirá generar un ZIP manual tras completar la comprobación en vivo.
