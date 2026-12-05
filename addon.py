@@ -748,6 +748,7 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
 def show_match_schedule(team_only=False, match_id="", unmatched_only=False, today_only=False):
     """Show fixtures (optionally today only), an unmatched-source list, or one fixture detail."""
     from resources.lib.match_schedule_ui import (
+        add_fixture_items,
         add_linear_source_items,
         add_unmatched_source_items,
         add_unverified_source_items,
@@ -822,49 +823,16 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
         # is opened. Kodi's Back navigation can then return to this list immediately.
         if not match_id and not unmatched_only:
             xbmcplugin.setContent(HANDLE, "videos")
-            for match in matches[:200]:
-                home = match.get("home_team") or "Local"
-                away = match.get("away_team") or "Visitante"
-                when = (
-                    match.get("kickoff_time" if today_only else "kickoff_local")
-                    or match.get("kickoff_local")
-                    or "Hora por confirmar"
-                )
-                if match.get("state") == "in":
-                    detail = str(match.get("status_detail") or "").strip()
-                    state = "EN DIRECTO{}".format(" · " + detail if detail else "")
-                else:
-                    state = when
-                label = "{} · {} · {} - {}".format(
-                    state,
-                    match.get("league") or "Fútbol",
-                    home,
-                    away,
-                )
-                add_item(
-                    label,
-                    action_url(
-                        "match_detail",
-                        match_id=match.get("id") or "",
-                        team="1" if team_only else "",
-                        today="1" if today_only else "",
-                    ),
-                    is_folder=True,
-                )
-            if not matches:
-                if today_only:
-                    message = "No hay partidos de hoy en las competiciones consultadas."
-                else:
-                    message = "No hay partidos en la agenda consultada."
-                add_item(
-                    message,
-                    action_url(
-                        "schedule",
-                        team="1" if team_only else "",
-                        today="1" if today_only else "",
-                    ),
-                    is_folder=False,
-                )
+            add_fixture_items(
+                matches,
+                xbmcgui=xbmcgui,
+                xbmcplugin=xbmcplugin,
+                handle=HANDLE,
+                action_url=action_url,
+                team_only=team_only,
+                today_only=today_only,
+                add_item=add_item,
+            )
             xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
             return
 
