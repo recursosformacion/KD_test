@@ -41,6 +41,26 @@ class MatchScheduleTests(unittest.TestCase):
         }
         self.assertTrue(source_matches_event(candidate, match))
 
+    def test_legacy_iptv_org_candidate_is_not_misrepresented_as_match_stream(self):
+        candidate = {
+            "status": "active",
+            "availability": "hls",
+            "source_channel": "iptv-org · LaLiga TV",
+            "title": "Barcelona vs PSG — LaLiga TV",
+            "url": "https://example.org/channel.m3u8",
+        }
+        self.assertEqual(matching_stream_candidates(self.match, [candidate]), [])
+
+    def test_legacy_esport3_candidate_is_not_misrepresented_as_match_stream(self):
+        candidate = {
+            "status": "active",
+            "availability": "hls",
+            "source_channel": "3Cat Esport3",
+            "title": "Barcelona vs PSG — Esport3",
+            "url": "https://directes-tv-int.3catdirectes.cat/live-content/esport3-hls/master.m3u8",
+        }
+        self.assertEqual(matching_stream_candidates(self.match, [candidate]), [])
+
     def test_linear_channel_candidate_is_not_misrepresented_as_match_stream(self):
         candidate = {
             "status": "active",
