@@ -14,6 +14,13 @@ class FakeRepository:
     def list_keyword_sets(self):
         return self.sets
 
+    def save_keyword_set(self, name, keywords, enabled=True):
+        self.sets.append({
+            "name": name, "keywords": list(keywords),
+            "enabled": enabled, "is_builtin": False,
+        })
+        return self.sets[-1]
+
     def set_keyword_set_enabled(self, name, enabled):
         self.enabled_calls.append((name, enabled))
 
