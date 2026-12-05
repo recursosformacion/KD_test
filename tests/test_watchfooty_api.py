@@ -21,6 +21,8 @@ class WatchFootyApiTests(unittest.TestCase):
         self.assertEqual(rows[0]['legal_status'], 'unknown')
         self.assertEqual(rows[0]['url_kind'], 'player_page')
         self.assertEqual(rows[0]['provider'], 'watchfooty_api')
+        self.assertEqual(rows[0]['audio_language'], 'en')
+        self.assertEqual(rows[0]['quality'], '1080p')
 
     def test_watchfooty_urls_are_always_embeds_even_with_media_suffix(self):
         rows = parse_watchfooty_matches([{
