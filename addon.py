@@ -1002,9 +1002,17 @@ def show_match_schedule(team_only=False):
                 os.path.dirname(config["channel_db_path"]),
                 "watchfooty_matches.json",
             )
+            # WatchFooty's default endpoint covers only a rolling 24-hour
+            # window. Ask explicitly for every UTC fixture date in the ESPN agenda.
+            watchfooty_dates = sorted({
+                str(match.get("kickoff_utc") or "")[:10]
+                for match in matches
+                if len(str(match.get("kickoff_utc") or "")) >= 10
+            })
             watchfooty_candidates = fetch_watchfooty_candidates(
                 cache_path=watchfooty_cache,
                 timeout=config.get("timeout", 10),
+                dates=watchfooty_dates,
             )
             known_candidate_urls = {
                 str(row.get("url") or "").casefold()
