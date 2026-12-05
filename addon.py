@@ -446,8 +446,11 @@ def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy
     xbmcplugin.setResolvedUrl(HANDLE, True, item)
 
 
-def open_external_candidate(url, title="Fuente externa"):
-    """Open a provider-published embed unchanged in the system browser."""
+def open_external_candidate(url, title="Fuente externa", legal_status="unknown"):
+    """Open a provider-published embed unchanged, unless explicitly classified red."""
+    if legal_status == "unauthorized":
+        notify("FUENTE ROJA: bloqueada. No se abrirá fuera de MatchFinder.", icon=xbmcgui.NOTIFICATION_WARNING)
+        return
     if not url or not url.lower().startswith(("http://", "https://")):
         notify("La fuente externa no tiene una URL HTTP/HTTPS válida.", icon=xbmcgui.NOTIFICATION_WARNING)
         return
@@ -1104,7 +1107,7 @@ def show_match_schedule(team_only=False):
             source_label = source.get("source_channel") or source.get("title") or "Fuente de terceros"
             source_status = "PÁGINA EXTERNA · ABRIR NAVEGADOR" if source.get("url_kind") == "player_page" else "NO VERIFICADA"
             if source.get("legal_status") == "unauthorized":
-                source_status = "ROJO · NO AUTORIZADA · SOLO PRUEBAS"
+                source_status = "[COLOR red]ROJO · NO AUTORIZADA · SOLO PRUEBAS[/COLOR]"
             item = xbmcgui.ListItem(
                 label="{} · {} · {}".format(source_status, match_label, source_label)
             )
@@ -1131,7 +1134,7 @@ def show_match_schedule(team_only=False):
                         action_url("show_candidate_url", url=source.get("url", ""), title=source_label)
                     )),
                 ])
-                target_url = action_url("open_external_candidate", url=source.get("url", ""), title=source_label)
+                target_url = action_url("open_external_candidate", url=source.get("url", ""), title=source_label, legal=source.get("legal_status", "unknown"))
             else:
                 item.addContextMenuItems([
                     ("Mostrar dirección de vídeo", "RunPlugin({})".format(
@@ -1603,7 +1606,7 @@ def run():
     elif action == "show_candidate_url":
         show_candidate_url(params.get("url", ""), params.get("title", "Fuente de vídeo"))
     elif action == "open_external_candidate":
-        open_external_candidate(params.get("url", ""), params.get("title", "Fuente externa"))
+        open_external_candidate(params.get("url", ""), params.get("title", "Fuente externa"), legal_status=params.get("legal", "unknown"))
     elif action == "scheduled_info":
         show_scheduled_info(
             params.get("home", ""), params.get("away", ""),
