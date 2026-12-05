@@ -353,7 +353,7 @@ def play_channel(identifier):
 
 
 
-def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy=False, legal_status="unknown", url_kind="unknown"):
+def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy=False, legal_status="unknown", url_kind="unknown", referer="", user_agent=""):
     """Validate media candidates; do not pretend player pages are direct media URLs."""
     if url_kind == "player_page":
         notify("Es una página de reproductor externa, no una dirección multimedia directa. No se puede reproducir como HLS desde MatchFinder.", icon=xbmcgui.NOTIFICATION_WARNING)
@@ -389,6 +389,12 @@ def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy
             xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
             return
 
+    stream_headers = {}
+    if referer:
+        stream_headers["Referer"] = referer
+    if user_agent:
+        stream_headers["User-Agent"] = user_agent
+
     if use_easyproxy:
         try:
             result = check_resolved_stream(
@@ -404,7 +410,7 @@ def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy
                 "error": str(exc),
             }
     else:
-        result = check_stream(playback_input, timeout=config.get("timeout", 10))
+        result = check_stream(playback_input, timeout=config.get("timeout", 10), headers=stream_headers)
     if not result.get("ok") or result.get("availability") not in ("hls", "direct_stream"):
         try:
             repo = repository()
@@ -440,6 +446,10 @@ def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy
         except Exception as exc:
             log("No se pudo actualizar la comprobación de {}: {}".format(url, exc), xbmc.LOGWARNING)
 
+    # Kodi accepts HTTP request headers appended to a media URL after a pipe.
+    # Keep the original media URL intact and pass only the M3U-declared headers.
+    if stream_headers:
+        playable_url = playable_url + "|" + urlencode(stream_headers)
     item = xbmcgui.ListItem(path=playable_url)
     item.setLabel(title)
     item.setInfo("video", {"title": title, "mediatype": "video"})
@@ -985,7 +995,7 @@ def show_match_schedule(team_only=False):
                 known_urls = {
                     str(row.get("url") or "").casefold()
                     for row in known_rows
-                    if row.get("status") in ("active", "disabled", "rejected")
+                    if row.get("status") in ("active", "disabled")
                 }
                 external_candidates = [
                     row for row in external_candidates
@@ -1224,6 +1234,8 @@ def show_match_schedule(team_only=False):
                     source=source.get("source_channel", ""),
                     legal=source.get("legal_status", "unknown"),
                     kind=source.get("url_kind", "unknown"),
+                    referer=(source.get("http_headers") or {}).get("Referer", ""),
+                    ua=(source.get("http_headers") or {}).get("User-Agent", ""),
                 )
             xbmcplugin.addDirectoryItem(HANDLE, target_url, item, isFolder=False)
 
@@ -1265,6 +1277,55 @@ def show_match_schedule(team_only=False):
                     url=source.get("url", ""),
                     title=match.get("name") or source_label,
                     source=source.get("source_channel", ""),
+                ),
+                item,
+                isFolder=False,
+            )
+
+    # Keep generic league feeds and shared URLs visible instead of silently
+    # discarding them when they cannot be tied to one ESPN fixture.
+    unmatched_external_candidates = [
+        row for row in external_candidates
+        if not any(matching_unverified_candidates(match, [row]) for match in matches)
+    ]
+    if unmatched_external_candidates:
+        heading = xbmcgui.ListItem(label="[COLOR yellow]CANDIDATAS SIN PARTIDO ASOCIADO · ZEROStreams[/COLOR]")
+        xbmcplugin.addDirectoryItem(HANDLE, action_url("scheduled_info",
+            home="Fuentes externas", away="Sin asociación automática",
+            when="Lista M3U dinámica", channels="ZeroStreams",
+            state="Candidatas no verificadas"), heading, isFolder=False)
+        for source in unmatched_external_candidates[:100]:
+            source_label = source.get("source_channel") or "ZeroStreams"
+            item = xbmcgui.ListItem(label="[COLOR yellow]NO VERIFICADA · SIN ASOCIAR[/COLOR] · {} · {}".format(
+                source.get("title") or "Feed", source_label
+            ))
+            item.setInfo("video", {
+                "title": source.get("title") or source_label,
+                "plot": (
+                    "Candidata importada de la lista M3U dinámica de ZeroStreams.\\n"
+                    "No se ha podido asociar automáticamente a un partido de la agenda.\\n"
+                    "URL publicada:\\n{}\\nEstado técnico: pendiente de comprobar al seleccionar.\\n"
+                    "La marca de verificación del proveedor no equivale a una comprobación de MatchFinder."
+                ).format(source.get("url") or ""),
+                "mediatype": "video",
+            })
+            item.setProperty("IsPlayable", "true")
+            item.addContextMenuItems([
+                ("Mostrar dirección de vídeo", "RunPlugin({})".format(
+                    action_url("show_candidate_url", url=source.get("url", ""), title=source_label)
+                )),
+            ])
+            xbmcplugin.addDirectoryItem(
+                HANDLE,
+                action_url(
+                    "play_candidate",
+                    url=source.get("url", ""),
+                    title=source.get("title") or source_label,
+                    source=source_label,
+                    legal="unknown",
+                    kind="direct_candidate",
+                    referer=(source.get("http_headers") or {}).get("Referer", ""),
+                    ua=(source.get("http_headers") or {}).get("User-Agent", ""),
                 ),
                 item,
                 isFolder=False,
@@ -1679,7 +1740,7 @@ def run():
     elif action == "play":
         play_channel(params.get("identifier", ""))
     elif action == "play_candidate":
-        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""), use_easyproxy=params.get("easyproxy") == "1", legal_status=params.get("legal", "unknown"), url_kind=params.get("kind", "unknown"))
+        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""), use_easyproxy=params.get("easyproxy") == "1", legal_status=params.get("legal", "unknown"), url_kind=params.get("kind", "unknown"), referer=params.get("referer", ""), user_agent=params.get("ua", ""))
     elif action == "show_candidate_url":
         show_candidate_url(params.get("url", ""), params.get("title", "Fuente de vídeo"))
     elif action == "open_external_candidate":
