@@ -29,10 +29,28 @@ def parse_live_media_payload(payload, geo):
             continue
         url = str(item.get("url") or "").strip()
         parts = urlsplit(url)
-        host = (parts.hostname or "").lower()
-        if parts.scheme == "https" and host.endswith(".3catdirectes.cat") and parts.path.lower().endswith(".m3u8"):
+        if (
+            parts.scheme == "https"
+            and parts.hostname
+            and not parts.username
+            and not parts.password
+            and parts.path.lower().endswith(".m3u8")
+        ):
+            # The URL comes directly from CCMA's official media API. Follow
+            # Streamlink's current integration: validate HTTPS + HLS suffix,
+            # rather than assuming CCMA will always use one CDN hostname.
             return url
-    raise ValueError("3Cat no ha devuelto un HLS autorizado para la ubicación actual")
+    returned = [
+        {
+            "geo": str(item.get("geo") or ""),
+            "format": str(item.get("format") or ""),
+            "host": (urlsplit(str(item.get("url") or "")).hostname or ""),
+        }
+        for item in media if isinstance(item, dict)
+    ]
+    raise ValueError(
+        "3Cat no ha devuelto un HLS para geo {!r}; respuestas: {}".format(geo, returned)
+    )
 
 
 def fetch_esport3_stream(timeout=10):
