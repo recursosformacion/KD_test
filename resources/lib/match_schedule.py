@@ -94,18 +94,37 @@ def parse_espn_scoreboard(payload, league_label=""):
 
 
 def _fetch_league(slug, label, timeout=8):
-    url = ESPN_SCOREBOARD_URL.format(slug=slug)
-    try:
-        req = Request(
-            url,
-            headers={"User-Agent": "MatchFinder-Kodi/0.10.17", "Accept": "application/json"},
+    """Fetch the current calendar month, not ESPN's default previous-UTC-day slate.
+
+    ESPN's unparameterized scoreboard can point at yesterday in Spain and omit
+    tonight's fixtures. The monthly form returns the whole month; limit avoids
+    the endpoint's small default page size.
+    """
+    now = datetime.now().astimezone()
+    months = [(now.year, now.month)]
+    # Include next month near month-end so upcoming fixtures are not cut off.
+    if now.day >= 25:
+        next_month = 1 if now.month == 12 else now.month + 1
+        next_year = now.year + 1 if now.month == 12 else now.year
+        months.append((next_year, next_month))
+
+    all_rows = []
+    for year, month in months:
+        url = "{}?dates={:04d}{:02d}&limit=500".format(
+            ESPN_SCOREBOARD_URL.format(slug=slug), year, month
         )
-        with urlopen(req, timeout=timeout) as resp:
-            payload = json.loads(resp.read().decode("utf-8", "replace"))
-        return parse_espn_scoreboard(payload, league_label=label)
-    except Exception as exc:
-        log("No se pudo cargar agenda para {}: {}".format(label, exc))
-        return []
+        try:
+            req = Request(
+                url,
+                headers={"User-Agent": "MatchFinder-Kodi/0.10.17", "Accept": "application/json"},
+            )
+            with urlopen(req, timeout=timeout) as resp:
+                payload = json.loads(resp.read().decode("utf-8", "replace"))
+            all_rows.extend(parse_espn_scoreboard(payload, league_label=label))
+        except Exception as exc:
+            log("No se pudo cargar agenda para {} ({:04d}-{:02d}): {}".format(
+                label, year, month, exc))
+    return all_rows
 
 
 
@@ -389,6 +408,13 @@ def fetch_upcoming_matches(team_filter="", leagues=None, timeout=8):
         ]
         for fut in futures:
             all_matches.extend(fut.result())
+
+    # Do not show completed fixtures from the monthly calendar.
+    # Retain live games and every not-yet-started fixture in the queried window.
+    all_matches = [
+        match for match in all_matches
+        if str(match.get("state") or "").casefold() != "post"
+    ]
 
     needle = (team_filter or "").strip()
     if needle:
