@@ -43,12 +43,25 @@ class ThreeCatLiveTests(unittest.TestCase):
         self.assertIn("idint=esport3", media_request.full_url)
         self.assertIn("desplacament=0", media_request.full_url)
 
-    def test_rejects_non_official_hosts(self):
+    def test_accepts_https_hls_url_returned_by_official_media_api(self):
         payload = {"media": [
-            {"geo": "INT", "format": "HLS", "url": "https://unrelated.example/live.m3u8"}
+            {"geo": "INT", "format": "HLS", "url": "https://cdn.example/live.m3u8"}
         ]}
-        with self.assertRaises(ValueError):
-            parse_live_media_payload(payload, "INT")
+        self.assertEqual(
+            parse_live_media_payload(payload, "INT"),
+            "https://cdn.example/live.m3u8",
+        )
+
+    def test_rejects_http_or_non_hls_urls_even_when_returned_by_api(self):
+        for url in (
+            "http://cdn.example/live.m3u8",
+            "https://cdn.example/live.mpd",
+            "https://user:pass@cdn.example/live.m3u8",
+        ):
+            with self.subTest(url=url):
+                payload = {"media": [{"geo": "INT", "format": "HLS", "url": url}]}
+                with self.assertRaises(ValueError):
+                    parse_live_media_payload(payload, "INT")
 
     def test_rejects_geo_mismatch(self):
         payload = {"media": [
