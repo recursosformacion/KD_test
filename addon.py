@@ -351,8 +351,12 @@ def play_channel(identifier):
 
 
 
-def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy=False):
-    """Resolve an unverified third-party candidate through the configured EasyProxy, then validate playback."""
+def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy=False, legal_status="unknown"):
+    """Validate a candidate for playback; block sources explicitly classified as unauthorized."""
+    if legal_status == "unauthorized":
+        notify("FUENTE ROJA: bloqueada para reproducción normal. Solo registro de pruebas.", icon=xbmcgui.NOTIFICATION_WARNING)
+        xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+        return
     if not url or not url.lower().startswith(("http://", "https://")):
         notify("La fuente no tiene una dirección de vídeo válida.", icon=xbmcgui.NOTIFICATION_WARNING)
         xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
@@ -1115,6 +1119,7 @@ def show_match_schedule(team_only=False):
                     "play_candidate", url=source.get("url", ""),
                     title=match.get("name") or source_label,
                     source=source.get("source_channel", ""),
+                    legal=source.get("legal_status", "unknown"),
                 ),
                 item, isFolder=False,
             )
@@ -1571,7 +1576,7 @@ def run():
     elif action == "play":
         play_channel(params.get("identifier", ""))
     elif action == "play_candidate":
-        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""), use_easyproxy=params.get("easyproxy") == "1")
+        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""), use_easyproxy=params.get("easyproxy") == "1", legal_status=params.get("legal", "unknown"))
     elif action == "show_candidate_url":
         show_candidate_url(params.get("url", ""), params.get("title", "Fuente de vídeo"))
     elif action == "scheduled_info":
