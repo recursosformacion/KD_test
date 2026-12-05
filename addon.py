@@ -753,9 +753,10 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
         add_unverified_source_items,
         add_verified_source_items,
     )
-    from resources.lib.broadcast_schedule import is_spanish_channel, retain_future_broadcasts
+    from resources.lib.broadcast_schedule import is_spanish_channel
     from resources.lib.event_sources import create_event_source_registry
     from resources.lib.match_schedule_service import load_fixture_schedule
+    from resources.lib.broadcast_schedule_service import load_broadcast_schedule
     from resources.lib.match_schedule import (
         broadcast_matches_event,
         broadcast_stream_matches_event,
@@ -874,30 +875,15 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
 
         # TVEvents supplies the match-to-broadcaster association; CCMA's own API
         # supplies the actual Esport3 HLS URL. A channel name alone is never playable.
-        broadcast_cache = os.path.join(
-            os.path.dirname(config["channel_db_path"]),
-            "spanish_broadcasts.json",
-        )
-        broadcast_collection = source_registry.collect(
-            "broadcast",
-            cache_path=broadcast_cache,
+        # Fetch and persist TV guide metadata separately from playback handling.
+        broadcasts, scheduled_broadcasts = load_broadcast_schedule(
+            source_registry,
+            cache_dir=os.path.dirname(config["channel_db_path"]),
             timeout=config.get("timeout", 10),
             team_filter=team_filter,
-            include_all_channels=True,
-        )
-        broadcasts = broadcast_collection.records
-        log_source_diagnostics(
-            broadcast_collection, log, xbmc.LOGINFO, xbmc.LOGWARNING
-        )
-
-        scheduled_cache = os.path.join(
-            os.path.dirname(config["channel_db_path"]),
-            "scheduled_broadcasts.json",
-        )
-        # Persist future announcements for rechecking at kickoff.
-        # The schedule is not a playable item and is deliberately not listed here.
-        scheduled_broadcasts = retain_future_broadcasts(
-            broadcasts, cache_path=scheduled_cache
+            logger=log,
+            info_level=xbmc.LOGINFO,
+            warning_level=xbmc.LOGWARNING,
         )
 
         esport3_matches = []
