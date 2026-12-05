@@ -23,9 +23,12 @@ https://cdn.example/headers-attribute.m3u8
 plugin://plugin.video.example/play
 """
         rows = parse_sports_playlist(playlist)
-        self.assertEqual(len(rows), 1)
+        self.assertEqual(len(rows), 3)
         self.assertEqual(rows[0]["name"], "M+ LaLiga (1080p)")
         self.assertEqual(rows[0]["url"], "https://cdn.example/laliga.m3u8")
+        self.assertEqual(rows[1]["http_headers"]["User-Agent"], "Kodi")
+        self.assertEqual(rows[2]["http_headers"]["User-Agent"], "Kodi")
+        self.assertEqual(rows[2]["url"], "https://cdn.example/headers-attribute.m3u8")
 
     def test_channel_matching_ignores_quality_and_country_suffix(self):
         self.assertTrue(channel_names_match("M+ LaLiga (Esp)", "M+ LaLiga (1080p)"))
