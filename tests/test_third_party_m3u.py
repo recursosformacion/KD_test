@@ -14,6 +14,16 @@ class ThirdPartyM3UTests(unittest.TestCase):
             "teams": ["FC Barcelona", "Paris Saint-Germain"],
         }
 
+    def test_known_stale_daddylive_snapshot_is_identified(self):
+        self.assertTrue(third_party_m3u.is_known_stale_source(
+            "https://raw.githubusercontent.com/jamie-203/daddylivehd-m3u/main/daddylive-events.m3u8"
+        ))
+
+    def test_other_m3u_sources_are_not_marked_stale(self):
+        self.assertFalse(third_party_m3u.is_known_stale_source(
+            "https://example.org/current-events.m3u8"
+        ))
+
     def test_imports_soccer_event_as_pending_without_probing(self):
         playlist = """#EXTM3U
 #EXTINF:-1 tvg-id="abc" group-title="ALL SOCCER EVENTS",Spain : FC Barcelona vs Paris Saint-Germain (#VAMOS ES)
