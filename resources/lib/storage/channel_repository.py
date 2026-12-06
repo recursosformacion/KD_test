@@ -6,6 +6,7 @@ from resources.lib.storage.channel_repository_core import (
     BUILTIN_KEYWORD_SETS,
     SOURCE_TYPES,
     STATUSES,
+    ChannelRepositoryCore,
     _dedupe_keywords,
     _iso,
     _utc_now,
@@ -24,7 +25,7 @@ class ChannelRepository(
     ChannelLifecycleMixin,
     ChannelAuxiliaryMixin,
     StreamCandidateMixin,
-    __import__("resources.lib.storage.channel_repository_core", fromlist=["ChannelRepositoryCore"]).ChannelRepositoryCore,
+    ChannelRepositoryCore,
 ):
     """SQLite repository assembled from focused persistence mixins."""
     pass
