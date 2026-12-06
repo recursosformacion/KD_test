@@ -2,7 +2,7 @@
 """Worldwide catalogue exploration, favourites and keyword management."""
 
 def configure(namespace):
-    globals().update(namespace)
+    globals().update({key: value for key, value in namespace.items() if not key.startswith('__')})
 
 
 def toggle_favorite(identifier):
