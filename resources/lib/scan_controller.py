@@ -32,6 +32,9 @@ def execute_scan_dialog(
         open_settings()
         return None
 
+    if callable(repo):
+        repo = repo()
+
     if telegram_error_type is None:
         from resources.lib.telegram_client import TelegramError
         telegram_error_type = TelegramError
