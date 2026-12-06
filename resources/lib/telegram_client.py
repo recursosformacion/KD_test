@@ -124,6 +124,11 @@ class TelegramSource(TelegramMessageReader):
         and sorts by subscriber count descending.
         """
         self._login()
+        from resources.lib.telegram_cooldown import record_flood_wait, remaining_seconds
+        cooldown = remaining_seconds(self.config["session_path"])
+        if cooldown:
+            log("Búsqueda Telegram omitida: cooldown global activo durante {}s.".format(cooldown))
+            return []
         from telethon.errors import FloodWaitError
         from telethon.tl.functions.contacts import SearchRequest
         from telethon.tl.types import Channel
@@ -156,7 +161,8 @@ class TelegramSource(TelegramMessageReader):
                             "subscribers": subscribers,
                         }
             except FloodWaitError as exc:
-                log("Límite de velocidad de Telegram en búsqueda ({}s): deteniendo búsqueda.".format(exc.seconds))
+                record_flood_wait(self.config["session_path"], exc.seconds)
+                log("Límite global de Telegram en búsqueda ({}s): cooldown persistido.".format(exc.seconds))
                 break
             except Exception as exc:
                 log("Error buscando canales para '{}': {}".format(keyword, exc))
