@@ -43,7 +43,7 @@ def execute_scan_dialog(
     heading = (
         "Actualizando TDT y Radios…"
         if refresh_tdt_radios
-        else "Buscando y verificando Fútbol…"
+        else "Revisando canales de Telegram y comprobando enlaces…"
     )
     progress.create("MatchFinder", heading)
     try:
