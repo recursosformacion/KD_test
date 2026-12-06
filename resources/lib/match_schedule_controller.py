@@ -5,6 +5,29 @@ def configure(namespace):
     globals().update({key: value for key, value in namespace.items() if not key.startswith('__')})
 
 
+def _run_metadata_task(progress, task):
+    """Run metadata I/O off the Kodi plugin thread while keeping progress responsive."""
+    from threading import Thread
+
+    result = {}
+
+    def execute():
+        try:
+            result["value"] = task()
+        except Exception as exc:
+            result["error"] = exc
+
+    worker = Thread(target=execute, name="MatchFinderMetadata", daemon=True)
+    worker.start()
+    while worker.is_alive():
+        progress.update(10, "Consultando calendario y cadenas anunciadas…")
+        xbmc.sleep(100)
+    worker.join()
+    if "error" in result:
+        raise result["error"]
+    return result.get("value")
+
+
 def show_match_schedule(team_only=False, match_id="", unmatched_only=False, today_only=False):
     import os
     from resources.lib.match_schedule_ui import add_fixture_items
@@ -16,6 +39,7 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
     config = load_config(ADDON)
     club = config.get("football_club") or "FC Barcelona"
     team_filter = club if team_only else ""
+    cache_dir = os.path.dirname(config["channel_db_path"])
     progress = xbmcgui.DialogProgress()
     initial_message = (
         "Cargando el partido seleccionado…"
@@ -23,20 +47,42 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
     )
     progress.create("MatchFinder", initial_message)
     try:
-        source_registry = create_event_source_registry(
-            cache_dir=os.path.dirname(config["channel_db_path"])
-        )
-        matches, selected_match = load_fixture_schedule(
-            source_registry,
-            team_filter=team_filter,
-            team_only=team_only,
-            club=club,
-            today_only=today_only,
-            match_id=match_id,
-            cache_dir=os.path.dirname(config["channel_db_path"]),
-            logger=log,
-            info_level=xbmc.LOGINFO,
-            warning_level=xbmc.LOGWARNING,
+        source_registry = create_event_source_registry(cache_dir=cache_dir)
+
+        def collect_metadata():
+            fixtures, selected = load_fixture_schedule(
+                source_registry,
+                team_filter=team_filter,
+                team_only=team_only,
+                club=club,
+                today_only=today_only,
+                match_id=match_id,
+                cache_dir=cache_dir,
+                logger=log,
+                info_level=xbmc.LOGINFO,
+                warning_level=xbmc.LOGWARNING,
+            )
+            detail_filter = team_filter
+            broadcasts = None
+            if match_id and selected is not None:
+                if not team_only:
+                    detail_filter = selected.get("home_team") or ""
+                from resources.lib.broadcast_schedule_service import load_broadcast_schedule
+                broadcasts = load_broadcast_schedule(
+                    source_registry,
+                    cache_dir=cache_dir,
+                    timeout=config.get("timeout", 10),
+                    team_filter=detail_filter,
+                    logger=log,
+                    info_level=xbmc.LOGINFO,
+                    warning_level=xbmc.LOGWARNING,
+                )
+            elif unmatched_only:
+                broadcasts = ([], [])
+            return fixtures, selected, detail_filter, broadcasts
+
+        matches, selected_match, team_filter, broadcast_data = _run_metadata_task(
+            progress, collect_metadata
         )
         if match_id:
             if selected_match is None:
@@ -45,9 +91,7 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
                 return
             home = selected_match.get("home_team") or "Local"
             away = selected_match.get("away_team") or "Visitante"
-            progress.update(5, "Buscando emisiones para {} - {}…".format(home, away))
-            if not team_only:
-                team_filter = home
+            progress.update(20, "Buscando fuentes adicionales para {} - {}…".format(home, away))
 
         if not match_id and not unmatched_only:
             xbmcplugin.setContent(HANDLE, "videos")
@@ -66,7 +110,8 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
 
         configure_discovery(globals())
         data = load_match_detail_candidates(
-            source_registry, matches, config, team_filter
+            source_registry, matches, config, team_filter,
+            broadcast_data=broadcast_data,
         )
     finally:
         progress.close()
