@@ -103,7 +103,11 @@ class SourceCircuitBreaker:
 
     def _remaining(self, state, now=None):
         now = self.clock() if now is None else now
-        return max(0, int(float(state.get("retry_at") or 0) - now))
+        try:
+            retry_at = float(state.get("retry_at") or 0)
+        except (TypeError, ValueError):
+            retry_at = 0
+        return max(0, int(retry_at - now))
 
     def run(self, source_id, fetcher, context=None, source_url=''):
         """Return (value, diagnostic); fetcher receives the supplied context."""
