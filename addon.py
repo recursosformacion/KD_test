@@ -1104,42 +1104,12 @@ def scan(channels_override=None, refresh_tdt_radios=False):
             )
             return
 
-        national = summary.get("national") or []
-        radios = summary.get("radios") or []
-        futbol = summary.get("futbol") or []
-        otras = summary.get("otras") or []
-        failures = summary["failures"]
-        removed_total = len(summary.get("removed_dead") or []) + len(summary.get("removed_stale") or [])
-        rejections = summary.get("rejection_counts") or {}
-        if national or radios or futbol or otras:
-            parts = []
-            if national:
-                parts.append("{} TDT".format(len(national)))
-            if radios:
-                parts.append("{} RADIOS".format(len(radios)))
-            if futbol:
-                parts.append("{} FUTBOL".format(len(futbol)))
-            if otras:
-                parts.append("{} OTRAS".format(len(otras)))
-            extras = []
-            if removed_total:
-                extras.append("{} eliminados".format(removed_total))
-            scanned_count = summary.get("sources_scanned", 0)
-            links_count = summary.get("links_found", 0)
-            if scanned_count:
-                extras.append("{} fuentes / {} enlaces examinados".format(scanned_count, links_count))
-            if rejections:
-                total_rej = sum(rejections.values())
-                extras.append("{} enlaces descartados por ser páginas web/HTML, no emisiones".format(total_rej))
-            suffix = " ({})".format(", ".join(extras)) if extras else ""
-            notify("M3U lista: {}.{}".format(" + ".join(parts), suffix))
-        elif failures:
-            notify(
-                "No se pudo leer {} canal(es); no se han marcado como inactivos.".format(len(failures)),
-                icon=xbmcgui.NOTIFICATION_WARNING,
-            )
+        from resources.lib.scan_summary_service import build_scan_summary
+        message, level = build_scan_summary(summary)
+        if level == "warning":
+            notify(message, icon=xbmcgui.NOTIFICATION_WARNING)
         else:
-            notify("No se ha encontrado ningún enlace HTTP/HLS accesible.")
+            notify(message)
     except TelegramError as exc:
         log("Telegram: {}".format(exc), xbmc.LOGERROR)
         notify(str(exc), icon=xbmcgui.NOTIFICATION_ERROR)
