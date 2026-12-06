@@ -130,9 +130,8 @@ class AddonDispatchSmokeTests(unittest.TestCase):
         captured = {}
 
         class _FakeWindowXMLDialog:
-            def __new__(cls, xml_filename, script_path, default_skin="Default", default_res="720p", **kwargs):
+            def __init__(self, xml_filename, script_path, default_skin="Default", default_res="720p", **kwargs):
                 captured["new_args"] = (xml_filename, script_path, default_skin, default_res)
-                return super().__new__(cls)
 
             def doModal(self):
                 captured["modal"] = True
