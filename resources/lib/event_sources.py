@@ -7,7 +7,7 @@ This layer carries event metadata only; it never handles playback URLs.
 import copy
 import json
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Event, RLock
 
 
@@ -24,7 +24,7 @@ _RECORD_FIELDS = {
     ),
 }
 CACHE_TTL_SECONDS = {"fixture": 180, "broadcast": 180}
-MAX_PROVIDER_WORKERS = 4
+MAX_PROVIDER_WORKERS = 6
 
 
 class SourceCollection:
@@ -195,8 +195,21 @@ class EventSourceRegistry:
                     pool.submit(self._collect_provider, source_id, provider, context)
                     for source_id, provider in active
                 ]
-                for future in futures:
-                    provider_records, diagnostic = future.result()
+                for future in as_completed(futures):
+                    try:
+                        provider_records, diagnostic = future.result()
+                    except Exception as exc:
+                        # Keep a broken provider isolated even if a future
+                        # escapes its own fetch/normalization error handler.
+                        provider_records = []
+                        diagnostic = {
+                            "provider_id": "unknown",
+                            "status": "error",
+                            "received": 0,
+                            "accepted": 0,
+                            "elapsed_ms": 0,
+                            "error": str(exc)[:500],
+                        }
                     records.extend(provider_records)
                     diagnostics.append(diagnostic)
 
