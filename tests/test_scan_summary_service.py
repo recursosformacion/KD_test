@@ -22,7 +22,7 @@ class ScanSummaryServiceTests(unittest.TestCase):
         })
         self.assertEqual(level, "info")
         self.assertIn("2 canales TV", message)
-        self.assertIn("1 emisoras de radio", message)
+        self.assertIn("1 emisora de radio", message)
         self.assertIn("3 emisiones reproducibles guardadas en el catálogo", message)
         self.assertIn("154 candidatas de Fútbol no reproducibles", message)
         self.assertNotIn("comprobadas en esta pasada", message)
