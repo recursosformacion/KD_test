@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.56" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.57" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -14,6 +14,6 @@
     <reuselanguageinvoker>true</reuselanguageinvoker>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.56: diagnóstico con fondo opaco; el resumen separa emisiones de Fútbol del catálogo y enlaces comprobados en el escaneo Telegram actual.</news>
+    <news>0.10.57: corrección de inicialización y foco del diagnóstico; resumen separa catálogo de Fútbol y comprobaciones de Telegram.</news>
   </extension>
 </addon>
