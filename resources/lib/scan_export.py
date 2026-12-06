@@ -186,6 +186,7 @@ def _export_scan_results(
             "accepted": accepted,
             "futbol": futbol_entries,
             "futbol_checked_this_scan": futbol_checked_this_scan,
+            "futbol_unplayable_count": len(all_futbol_candidates) - len(saved_futbol),
             "messages_read": len(messages) if channels else 0,
             "sources_scanned": len(channels),
             "links_found": len(urls) if channels else 0,
