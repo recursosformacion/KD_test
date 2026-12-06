@@ -66,7 +66,7 @@ class EventSourceRegistryTests(unittest.TestCase):
         self.assertEqual(result.records[0]["provider_id"], "healthy")
         self.assertEqual(
             [item["status"] for item in result.diagnostics],
-            ["error", "ok"],
+            ["parse_error", "ok"],
         )
         self.assertEqual(result.diagnostics[0]["error"], "offline")
 
@@ -141,7 +141,7 @@ class EventSourceRegistryTests(unittest.TestCase):
         )
 
         self.assertEqual(len(messages), 1)
-        self.assertIn("Fuente offline: estado=error", messages[0][0])
+        self.assertIn("Fuente offline: estado=parse_error", messages[0][0])
         self.assertIn("network down", messages[0][0])
         self.assertEqual(messages[0][1], "WARNING")
 
