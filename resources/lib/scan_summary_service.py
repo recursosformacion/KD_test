@@ -3,29 +3,37 @@
 
 
 def build_scan_summary(summary):
-    """Return (message, level) without depending on Kodi's notification API."""
+    """Describe TV/radio exports separately from Football catalogue state."""
     summary = summary or {}
-    groups = [
-        ("TDT", summary.get("national") or []),
-        ("RADIOS", summary.get("radios") or []),
-        ("FUTBOL", summary.get("futbol") or []),
-        ("OTRAS", summary.get("otras") or []),
-    ]
     parts = []
-    for label, rows in groups:
-        if not rows:
-            continue
-        if label == "FUTBOL":
-            checked_now = int(summary.get("futbol_checked_this_scan") or 0)
-            parts.append(
-                "{} emisiones reproducibles en FÚTBOL ({} comprobadas en esta pasada)".format(
-                    len(rows), checked_now
-                )
+    national = summary.get("national") or []
+    radios = summary.get("radios") or []
+    otras = summary.get("otras") or []
+    if national:
+        parts.append("{} canales TV".format(len(national)))
+    if radios:
+        parts.append("{} emisoras de radio".format(len(radios)))
+    if otras:
+        parts.append("{} canales adicionales".format(len(otras)))
+
+    football_rows = summary.get("futbol") or []
+    football_count = int(summary.get("futbol_unplayable_count") or 0)
+    checked_now = int(summary.get("futbol_checked_this_scan") or 0)
+    if football_rows or football_count or checked_now:
+        parts.append(
+            "Fútbol: {} emisiones reproducibles guardadas en el catálogo".format(
+                len(football_rows)
             )
-        else:
-            parts.append("{} en {}".format(
-                len(rows), {"TDT": "TDT", "RADIOS": "RADIOS", "OTRAS": "OTRAS"}[label]
-            ))
+        )
+        if checked_now:
+            parts.append(
+                "{} enlaces de Fútbol comprobados en esta pasada".format(checked_now)
+            )
+        if football_count:
+            parts.append(
+                "{} candidatas de Fútbol no reproducibles".format(football_count)
+            )
+
     if parts:
         removed_total = (
             len(summary.get("removed_dead") or [])
@@ -33,24 +41,25 @@ def build_scan_summary(summary):
         )
         extras = []
         if removed_total:
-            extras.append("{} eliminados".format(removed_total))
-        scanned_count = summary.get("sources_scanned", 0)
-        links_count = summary.get("links_found", 0)
+            extras.append("{} canales retirados".format(removed_total))
+        scanned_count = int(summary.get("sources_scanned") or 0)
+        links_count = int(summary.get("links_found") or 0)
         if scanned_count:
             extras.append(
-                "{} fuentes / {} enlaces examinados".format(
+                "Telegram: {} canales y {} enlaces examinados".format(
                     scanned_count, links_count
                 )
             )
         rejections = summary.get("rejection_counts") or {}
-        if rejections:
+        rejected = sum(int(value or 0) for value in rejections.values())
+        if rejected:
             extras.append(
-                "{} enlaces descartados por ser páginas web/HTML, no emisiones".format(
-                    sum(rejections.values())
+                "{} enlaces descartados por no ser emisiones reproducibles".format(
+                    rejected
                 )
             )
-        suffix = " ({})".format(", ".join(extras)) if extras else ""
-        return "M3U lista: {}.{}".format(" + ".join(parts), suffix), "info"
+        suffix = " ({})".format("; ".join(extras)) if extras else ""
+        return "{}.{}".format("; ".join(parts), suffix), "info"
 
     failures = summary.get("failures") or []
     if failures:
