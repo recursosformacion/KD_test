@@ -191,10 +191,10 @@ class EventSourceRegistry:
         if active:
             workers = min(MAX_PROVIDER_WORKERS, len(active))
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                futures = [
-                    pool.submit(self._collect_provider, source_id, provider, context)
+                futures = {
+                    pool.submit(self._collect_provider, source_id, provider, context): source_id
                     for source_id, provider in active
-                ]
+                }
                 for future in as_completed(futures):
                     try:
                         provider_records, diagnostic = future.result()
@@ -203,7 +203,7 @@ class EventSourceRegistry:
                         # escapes its own fetch/normalization error handler.
                         provider_records = []
                         diagnostic = {
-                            "provider_id": "unknown",
+                            "provider_id": futures[future],
                             "status": "error",
                             "received": 0,
                             "accepted": 0,
