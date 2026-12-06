@@ -75,29 +75,6 @@ def _cached_catalog_m3u_entries(repo, category):
     return entries
 
 
-def _cached_catalog_m3u_entries(repo, category):
-    """Build M3U entries from already-saved catalog channels in SQLite."""
-    rows = repo.query_channels(category=category, playable_only=True, status="active", limit=500)
-    entries = []
-    for ch in rows:
-        is_radio = bool(ch.get("is_radio")) or category == "RADIOS"
-        region = (ch.get("region") or "").strip()
-        if category == "TDT" and region:
-            group = "TDT - {}".format(region)
-        else:
-            group = category
-        entries.append({
-            "url": ch["stream_url"],
-            "title": ch.get("display_name") or ch["identifier"],
-            "quality": "",
-            "group": group,
-            "tvg_id": ch.get("tvg_id", ""),
-            "tvg_logo": ch.get("tvg_logo", ""),
-            "is_radio": is_radio,
-        })
-    return entries
-
-
 def _export_scan_results(
     config, repo, accepted_by_url, progress, refresh_tdt_radios, channels,
     messages, urls, failures, removed_dead, removed_stale, rejection_counts,
