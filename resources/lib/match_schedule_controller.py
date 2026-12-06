@@ -2,7 +2,7 @@
 """Match schedule controller: fixture loading, discovery and rendering."""
 
 def configure(namespace):
-    globals().update(namespace)
+    globals().update({key: value for key, value in namespace.items() if not key.startswith('__')})
 
 
 def show_match_schedule(team_only=False, match_id="", unmatched_only=False, today_only=False):
