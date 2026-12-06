@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Small interactive dialogs for channel metadata and favourites."""
+"""Interactive dialogs for channel metadata and administration."""
 
 
 def toggle_favorite(repo, identifier, notify, refresh):
@@ -36,3 +36,51 @@ def change_category_dialog(
     repo.set_category(identifier, new_category, topic=new_topic, lock=True)
     notify("Categoría actualizada a {}.".format(category_labels[new_category]))
     refresh()
+
+
+def manage_channel_dialog(
+    channel, repo, dialog, category_labels, notify, notify_error,
+    verify, change_category,
+):
+    """Run one channel's administration menu using injected Kodi dependencies."""
+    from resources.lib.channel_admin_service import STATUS_LABELS, channel_management_options
+
+    identifier = channel["identifier"]
+    status = channel["status"]
+    options = channel_management_options(channel)
+    selected = dialog.select(
+        "{} — {} ({})".format(
+            channel.get("display_name") or identifier,
+            STATUS_LABELS.get(status, "Desconocido"),
+            category_labels.get(channel.get("category", "OTRAS"), "Otras"),
+        ),
+        options,
+    )
+    if selected < 0 or selected >= len(options) or options[selected] == "Volver":
+        return
+
+    selected_action = options[selected]
+    try:
+        if selected_action == "Verificar ahora":
+            verify([identifier])
+            return
+        if selected_action in ("Añadir a favoritos", "Quitar de favoritos"):
+            repo.set_favorite(identifier, not channel.get("is_favorite"))
+        elif selected_action == "Cambiar categoría":
+            change_category(identifier)
+            return
+        elif selected_action == "Activar / restaurar":
+            repo.set_status(identifier, "active")
+        elif selected_action == "Marcar como sospechoso":
+            repo.set_status(identifier, "suspect")
+        elif selected_action == "Archivar":
+            repo.set_status(identifier, "archived")
+        elif selected_action == "Eliminar del catálogo":
+            if not dialog.yesno(
+                "Eliminar canal", "¿Eliminar {} y su historial?".format(identifier)
+            ):
+                return
+            repo.remove_channel(identifier)
+        notify("Catálogo actualizado.")
+    except Exception as exc:
+        notify_error("No se pudo actualizar: {}".format(exc))
