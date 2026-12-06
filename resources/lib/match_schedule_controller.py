@@ -168,7 +168,7 @@ def show_source_diagnostics():
                 lines.append("  Error: {}".format(row["error"][:180]))
 
     lines.extend(["", "INVENTARIO DE CANDIDATAS (PENDIENTES DE EVALUACIÓN TÉCNICA)"])
-    for candidate in list_candidate_sources():
+    for candidate in list_candidate_sources(rows):
         lines.append("{} | tipo={} | disponibilidad={} | prioridad={} | calidad={}".format(
             candidate["name"], candidate["entity_type"],
             candidate["availability_status"], candidate["priority"],
