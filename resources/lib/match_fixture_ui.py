@@ -75,6 +75,11 @@ def add_scheduled_broadcast_items(
         home = row.get("home_team") or "Local"
         away = row.get("away_team") or "Visitante"
         when = row.get("kickoff_local") or "Hora por confirmar"
+        provider_id = str(row.get("provider_id") or "")
+        independent_note = (
+            " · anuncio de DaddyLive (independiente; derechos no verificados)"
+            if provider_id == "daddylive_schedule" else ""
+        )
         channel_entries = []
         seen_channels = set()
         for announced_channel in row.get("channels") or []:
@@ -85,7 +90,8 @@ def add_scheduled_broadcast_items(
             seen_channels.add(key)
             official = official_broadcaster_page(channel_name)
             # Keep linkable official platforms and Spain-tagged channels.
-            if not official and not is_spanish_channel(channel_name):
+            if (not official and not is_spanish_channel(channel_name)
+                    and provider_id != "daddylive_schedule"):
                 continue
             channel_entries.append((channel_name, official))
 
@@ -134,7 +140,7 @@ def add_scheduled_broadcast_items(
                 suffix = " · sin enlace oficial configurado"
             item = xbmcgui.ListItem(
                 label="{} · {} · {} - {} · {}{}".format(
-                    state_label, when, home, away, channel_name, suffix
+                    state_label, when, home, away, channel_name, suffix + independent_note
                 )
             )
             item.setInfo("video", {
@@ -143,8 +149,8 @@ def add_scheduled_broadcast_items(
                     "Canal anunciado para el encuentro.\n"
                     "Partido: {} - {}\nFecha: {}\nCanal: {}\n"
                     "La dirección oficial abre la plataforma del operador; "
-                    "no equivale a una URL directa de vídeo."
-                ).format(home, away, when, channel_name),
+                    "no equivale a una URL directa de vídeo.{}"
+                ).format(home, away, when, channel_name, independent_note),
                 "mediatype": "video",
             })
             xbmcplugin.addDirectoryItem(handle, target, item, isFolder=False)
