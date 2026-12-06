@@ -1073,51 +1073,25 @@ def manage_channels():
 
 def scan(channels_override=None, refresh_tdt_radios=False):
     from resources.lib.scanner import run_scan
-    from resources.lib.telegram_client import TelegramError
+    from resources.lib.scan_controller import execute_scan_dialog
+
     config = load_config(ADDON)
-    if not config["api_id"] or not config["api_hash"] or not config["phone"]:
-        notify("Configura api_id, api_hash y teléfono en Ajustes.", icon=xbmcgui.NOTIFICATION_WARNING)
-        ADDON.openSettings()
-        return
-
     repo = ChannelRepository(config["channel_db_path"])
-    progress = xbmcgui.DialogProgress()
-    heading = "Actualizando TDT y Radios…" if refresh_tdt_radios else "Buscando y verificando Fútbol…"
-    progress.create("MatchFinder", heading)
-    try:
-        summary = run_scan(
-            config,
-            repo,
-            gui=xbmcgui,
-            interactive=True,
-            channels_override=channels_override,
-            refresh_tdt_radios=refresh_tdt_radios,
-            on_progress=lambda pct, msg: progress.update(pct, msg),
-            is_canceled=progress.iscanceled,
-        )
-        if summary.get("canceled"):
-            return
-        if summary.get("no_channels"):
-            notify(
-                "Sin canales ni palabras clave activas. Activa conjuntos en Palabras clave o añade canales.",
-                icon=xbmcgui.NOTIFICATION_WARNING,
-            )
-            return
-
-        from resources.lib.scan_summary_service import build_scan_summary
-        message, level = build_scan_summary(summary)
-        if level == "warning":
-            notify(message, icon=xbmcgui.NOTIFICATION_WARNING)
-        else:
-            notify(message)
-    except TelegramError as exc:
-        log("Telegram: {}".format(exc), xbmc.LOGERROR)
-        notify(str(exc), icon=xbmcgui.NOTIFICATION_ERROR)
-    except Exception as exc:
-        log("Error durante la búsqueda: {}".format(exc), xbmc.LOGERROR)
-        notify("Error: {}".format(exc), icon=xbmcgui.NOTIFICATION_ERROR)
-    finally:
-        progress.close()
+    return execute_scan_dialog(
+        config,
+        repo,
+        run_scan,
+        xbmcgui.DialogProgress,
+        notify,
+        ADDON.openSettings,
+        gui=xbmcgui,
+        warning_icon=xbmcgui.NOTIFICATION_WARNING,
+        error_icon=xbmcgui.NOTIFICATION_ERROR,
+        logger=log,
+        error_level=xbmc.LOGERROR,
+        channels_override=channels_override,
+        refresh_tdt_radios=refresh_tdt_radios,
+    )
 
 
 def show_scheduled_info(home, away, when, channels, state, team_only=False, today_only=False):
