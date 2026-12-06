@@ -216,7 +216,9 @@ class EventSourceRegistry:
         return SourceCollection(records, diagnostics)
 
 
-def create_event_source_registry(fixture_fetcher=None, broadcast_fetcher=None):
+def create_event_source_registry(
+    fixture_fetcher=None, broadcast_fetcher=None, independent_broadcast_fetcher=None,
+):
     """Build the default metadata registry without coupling callers to providers.
 
     Fetchers are injectable for tests. The default imports are intentionally
@@ -232,8 +234,12 @@ def create_event_source_registry(fixture_fetcher=None, broadcast_fetcher=None):
     registry = EventSourceRegistry()
     registry.register("espn_fixtures", "fixture", fixture_fetcher)
     registry.register("tvevents_broadcasts", "broadcast", broadcast_fetcher)
-    from resources.lib.daddylive_schedule import fetch_daddylive_broadcasts
-    registry.register("daddylive_schedule", "broadcast", fetch_daddylive_broadcasts)
+    if independent_broadcast_fetcher is None:
+        from resources.lib.daddylive_schedule import fetch_daddylive_broadcasts
+        independent_broadcast_fetcher = fetch_daddylive_broadcasts
+    registry.register(
+        "daddylive_schedule", "broadcast", independent_broadcast_fetcher
+    )
     return registry
 
 
