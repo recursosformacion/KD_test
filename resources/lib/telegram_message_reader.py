@@ -62,6 +62,12 @@ class TelegramMessageReader:
         self._login()
         from telethon.errors import FloodWaitError
 
+        from resources.lib.telegram_cooldown import record_flood_wait, remaining_seconds
+
+        cooldown = remaining_seconds(self.config["session_path"])
+        if cooldown:
+            log("Telegram en espera global: quedan {}s; se omite la lectura de mensajes enlazados.".format(cooldown))
+            return []
         targets = list(refs.get("message_links", []) or [])
         targets.extend(refs.get("private_message_links", []) or [])
         found = []
@@ -92,7 +98,8 @@ class TelegramMessageReader:
                     "date": message_date.isoformat() if message_date else "",
                 })
             except FloodWaitError as exc:
-                log("Límite de Telegram leyendo mensaje enlazado ({}s).".format(exc.seconds))
+                record_flood_wait(self.config["session_path"], exc.seconds)
+                log("Límite global de Telegram leyendo mensaje enlazado ({}s); se guarda el cooldown.".format(exc.seconds))
                 break
             except Exception as exc:
                 log("Mensaje enlazado no accesible {}: {}".format(ref.get("url", ""), exc))
@@ -109,6 +116,18 @@ class TelegramMessageReader:
         per_channel_limit = max(10, min(int(limit_per_channel or 300), 500))
         found = []
         self.failures = []
+        from resources.lib.telegram_cooldown import record_flood_wait, remaining_seconds
+
+        cooldown = remaining_seconds(self.config["session_path"])
+        if cooldown:
+            channel = str(target_channels[0]) if target_channels else "Telegram"
+            self.failures.append({
+                "channel": channel,
+                "error": "FloodWait activo; reintento en {}s".format(cooldown),
+                "permanent": False,
+            })
+            log("Telegram mantiene un cooldown global de {}s; se omite el escaneo.".format(cooldown))
+            return found
         for channel in target_channels:
             try:
                 entity = self.client.get_entity(channel)
@@ -127,8 +146,9 @@ class TelegramMessageReader:
                         "date": message_date.isoformat(),
                     })
             except FloodWaitError as exc:
+                record_flood_wait(self.config["session_path"], exc.seconds)
                 self.failures.append({"channel": str(channel), "error": "FloodWait {}s".format(exc.seconds), "permanent": False})
-                log("Límite de velocidad de Telegram leyendo {}: {}s".format(channel, exc.seconds))
+                log("Límite global de velocidad de Telegram leyendo {}: {}s; cooldown persistido.".format(channel, exc.seconds))
                 break
             except Exception as exc:
                 msg = str(exc)
