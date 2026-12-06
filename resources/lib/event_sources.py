@@ -20,7 +20,7 @@ _RECORD_FIELDS = {
     "broadcast": (
         "id", "league", "home_team", "away_team", "kickoff_utc",
         "kickoff_local", "sort_key", "state", "channels", "source",
-        "stale",
+        "stale", "provider_status", "rights_status", "observed_at",
     ),
 }
 CACHE_TTL_SECONDS = {"fixture": 180, "broadcast": 180}
@@ -232,6 +232,8 @@ def create_event_source_registry(fixture_fetcher=None, broadcast_fetcher=None):
     registry = EventSourceRegistry()
     registry.register("espn_fixtures", "fixture", fixture_fetcher)
     registry.register("tvevents_broadcasts", "broadcast", broadcast_fetcher)
+    from resources.lib.daddylive_schedule import fetch_daddylive_broadcasts
+    registry.register("daddylive_schedule", "broadcast", fetch_daddylive_broadcasts)
     return registry
 
 
