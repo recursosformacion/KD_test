@@ -88,13 +88,6 @@ def _export_scan_results(
             item for item in all_futbol_candidates
             if item.get("availability") in ("hls", "direct_stream")
         ]
-        futbol_checked_this_scan = sum(
-            1 for entry in accepted if entry.get("group") == "FUTBOL"
-        )
-        log("Fútbol: {} emisiones reproducibles conservadas en el catálogo; {} enlaces de Fútbol comprobados en esta pasada; {} candidatas no reproducibles.".format(
-            len(saved_futbol) + len(legacy_futbol),
-            futbol_checked_this_scan,
-            len(all_futbol_candidates) - len(saved_futbol)))
         futbol_entries = [{
             "url": item["url"],
             "title": item.get("title") or item["url"],
@@ -111,6 +104,13 @@ def _export_scan_results(
         ]
         known_urls = {item["url"].lower() for item in futbol_entries}
         futbol_entries.extend(item for item in legacy_futbol if item["url"].lower() not in known_urls)
+        futbol_checked_this_scan = sum(
+            1 for entry in accepted if entry.get("group") == "FUTBOL"
+        )
+        log("Fútbol: {} emisiones reproducibles conservadas en el catálogo; {} enlaces de Fútbol comprobados en esta pasada; {} candidatas no reproducibles.".format(
+            len(saved_futbol) + len(legacy_futbol),
+            futbol_checked_this_scan,
+            len(all_futbol_candidates) - len(saved_futbol)))
         other_telegram_entries = [e for e in accepted if e.get("group") != "FUTBOL"]
     
         national = []
