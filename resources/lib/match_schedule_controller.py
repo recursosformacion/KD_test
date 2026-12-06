@@ -104,13 +104,13 @@ def show_source_diagnostics():
             remaining = int(row.get("cooldown_remaining") or 0)
             retry = "{} min".format(max(1, (remaining + 59) // 60)) if remaining else "ahora"
             lines.append("{} | {} | {} | {} | {} | {}".format(
-                row["provider_id"],
-                row["status"],
-                row["consecutive_failures"],
-                stamp(row.get("last_attempt")),
-                stamp(row.get("last_success")),
-                retry,
+                row["provider_id"], row["status"], row["consecutive_failures"],
+                stamp(row.get("last_attempt")), stamp(row.get("last_success")), retry,
             ))
+            if row.get("source_url"):
+                lines.append("  URL: {}".format(row["source_url"]))
+            if row.get("error_type"):
+                lines.append("  Excepción: {}".format(row["error_type"]))
             if row.get("error"):
                 lines.append("  Error: {}".format(row["error"][:180]))
         message = "\n".join(lines)
