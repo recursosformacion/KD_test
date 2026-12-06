@@ -10,6 +10,7 @@ class ScanSummaryServiceTests(unittest.TestCase):
             "national": ["a", "b"],
             "radios": ["r"],
             "futbol": ["f", "g", "h"],
+            "futbol_checked_this_scan": 0,
             "otras": [],
             "removed_dead": ["x"],
             "removed_stale": ["y"],
@@ -21,7 +22,7 @@ class ScanSummaryServiceTests(unittest.TestCase):
         self.assertEqual(level, "info")
         self.assertEqual(
             message,
-            "M3U lista: 2 en TDT + 1 en RADIOS + 3 en FÚTBOL. "
+            "M3U lista: 2 en TDT + 1 en RADIOS + 3 emisiones reproducibles en FÚTBOL (0 comprobadas en esta pasada). "
             "(2 eliminados, 12 fuentes / 8 enlaces examinados, "
             "5 enlaces descartados por ser páginas web/HTML, no emisiones)",
         )
