@@ -5,9 +5,8 @@ def configure(namespace):
     globals().update({key: value for key, value in namespace.items() if not key.startswith('__')})
 
 
-def load_match_detail_candidates(source_registry, matches, config, team_filter):
+def load_match_detail_candidates(source_registry, matches, config, team_filter, broadcast_data=None):
     import os
-    from resources.lib.broadcast_schedule_service import load_broadcast_schedule
     from resources.lib.match_schedule import (
         broadcast_matches_event,
         broadcast_stream_matches_event,
@@ -32,15 +31,19 @@ def load_match_detail_candidates(source_registry, matches, config, team_filter):
     # TVEvents supplies the match-to-broadcaster association; CCMA's own API
     # supplies the actual Esport3 HLS URL. A channel name alone is never playable.
     # Fetch and persist TV guide metadata separately from playback handling.
-    broadcasts, scheduled_broadcasts = load_broadcast_schedule(
-        source_registry,
-        cache_dir=os.path.dirname(config["channel_db_path"]),
-        timeout=config.get("timeout", 10),
-        team_filter=team_filter,
-        logger=log,
-        info_level=xbmc.LOGINFO,
-        warning_level=xbmc.LOGWARNING,
-    )
+    if broadcast_data is None:
+        from resources.lib.broadcast_schedule_service import load_broadcast_schedule
+        broadcasts, scheduled_broadcasts = load_broadcast_schedule(
+            source_registry,
+            cache_dir=os.path.dirname(config["channel_db_path"]),
+            timeout=config.get("timeout", 10),
+            team_filter=team_filter,
+            logger=log,
+            info_level=xbmc.LOGINFO,
+            warning_level=xbmc.LOGWARNING,
+        )
+    else:
+        broadcasts, scheduled_broadcasts = broadcast_data
     
     esport3_matches = []
     for broadcast in broadcasts:
