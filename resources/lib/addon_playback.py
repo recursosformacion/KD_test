@@ -2,7 +2,7 @@
 """Kodi playback and external candidate opening actions."""
 
 def configure(namespace):
-    globals().update(namespace)
+    globals().update({key: value for key, value in namespace.items() if not key.startswith('__')})
 
 
 def play_channel(identifier):
