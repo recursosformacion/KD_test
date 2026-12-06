@@ -14,6 +14,6 @@
     <reuselanguageinvoker>true</reuselanguageinvoker>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.53: separa salud técnica de proveedores y dominios, añade inventario neutral de candidatas y mantiene la autorización fuera del descubrimiento.</news>
+    <news>0.10.53: separa salud técnica de proveedores y dominios, añade inventario neutral de candidatas y amplía el diagnóstico sin clasificar autorización.</news>
   </extension>
 </addon>
