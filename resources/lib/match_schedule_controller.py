@@ -179,4 +179,5 @@ def show_source_diagnostics():
         "Este módulo registra disponibilidad y calidad técnica. "
         "No realiza clasificación ni filtrado de autorización."
     )
-    xbmcgui.Dialog().textviewer("Diagnóstico e inventario de fuentes", "\n".join(lines))
+    from resources.lib.source_diagnostics_dialog import show_source_diagnostics as show_dialog
+    show_dialog(ADDON.getAddonInfo("path"), "Diagnóstico e inventario de fuentes", "\n".join(lines))
