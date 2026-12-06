@@ -2,7 +2,7 @@
 """Discover and associate match-specific candidate sources."""
 
 def configure(namespace):
-    globals().update(namespace)
+    globals().update({key: value for key, value in namespace.items() if not key.startswith('__')})
 
 
 def load_match_detail_candidates(source_registry, matches, config, team_filter):
