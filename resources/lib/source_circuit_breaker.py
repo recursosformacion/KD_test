@@ -102,7 +102,7 @@ class SourceCircuitBreaker:
         now = self.clock() if now is None else now
         return max(0, int(float(state.get("retry_at") or 0) - now))
 
-    def run(self, source_id, fetcher, context=None):
+    def run(self, source_id, fetcher, context=None, source_url=''):
         """Return (value, diagnostic); fetcher receives the supplied context."""
         source_id = str(source_id or "").strip().casefold()
         if not source_id:
@@ -117,6 +117,8 @@ class SourceCircuitBreaker:
                 return None, diagnostic
             state["attempts"] = int(state.get("attempts") or 0) + 1
             state["last_attempt"] = now
+            if source_url:
+                state["source_url"] = str(source_url)
             self._states[source_id] = state
             self._save()
 
@@ -160,6 +162,7 @@ class SourceCircuitBreaker:
     def _diagnostic(self, source_id, state, status, remaining):
         return {
             "provider_id": source_id,
+            "source_url": state.get("source_url", ""),
             "status": status,
             "received": 0,
             "accepted": 0,
@@ -190,7 +193,7 @@ class SourceCircuitBreaker:
             return result
 
 
-def fetch_with_circuit_breaker(source_id, fetcher, context=None, breaker=None):
+def fetch_with_circuit_breaker(source_id, fetcher, context=None, breaker=None, source_url=""):
     """Reusable provider wrapper; fetcher must return metadata records, not media."""
     manager = breaker or SourceCircuitBreaker()
-    return manager.run(source_id, fetcher, context)
+    return manager.run(source_id, fetcher, context, source_url=source_url)
