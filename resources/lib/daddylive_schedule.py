@@ -87,7 +87,7 @@ def parse_daddylive_schedule(html, observed_at=None):
     parser = _VisibleTextParser()
     parser.feed(str(html or ""))
     lines = parser.result()
-    schedule_date = _schedule_date(lines)
+    schedule_date = None
     observed = observed_at or datetime.now(timezone.utc).isoformat()
     rows = []
     current = None
@@ -99,6 +99,9 @@ def parse_daddylive_schedule(html, observed_at=None):
         rows.append(current.copy())
 
     for line in lines:
+        if "schedule time" in line.casefold() or line.strip().endswith("GMT"):
+            schedule_date = _schedule_date([line])
+            continue
         match = _EVENT_RE.match(line)
         if match:
             save()
