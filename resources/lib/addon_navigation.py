@@ -2,7 +2,7 @@
 """Kodi navigation, catalogue export and channel browsing."""
 
 def configure(namespace):
-    globals().update(namespace)
+    globals().update({key: value for key, value in namespace.items() if not key.startswith('__')})
 
 
 def main_menu():
