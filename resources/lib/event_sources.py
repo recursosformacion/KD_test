@@ -13,7 +13,6 @@ from threading import Event, RLock
 
 from resources.lib.source_circuit_breaker import SourceCircuitBreaker
 
-
 _RECORD_FIELDS = {
     "fixture": (
         "id", "league", "home_team", "away_team", "kickoff_utc",
@@ -29,14 +28,12 @@ _RECORD_FIELDS = {
 CACHE_TTL_SECONDS = {"fixture": 180, "broadcast": 180}
 MAX_PROVIDER_WORKERS = 6
 
-
 class SourceCollection:
     """Records and per-provider diagnostics returned by one collection run."""
 
     def __init__(self, records=None, diagnostics=None):
         self.records = list(records or [])
         self.diagnostics = list(diagnostics or [])
-
 
 class EventSourceRegistry:
     """Register independent metadata providers behind one collection contract.
@@ -226,7 +223,6 @@ class EventSourceRegistry:
 
         return SourceCollection(records, diagnostics)
 
-
 def create_event_source_registry(
     fixture_fetcher=None, broadcast_fetcher=None, independent_broadcast_fetcher=None,
     cache_dir=None,
@@ -261,7 +257,6 @@ def create_event_source_registry(
         source_url="https://thedaddy.li/",
     )
     return registry
-
 
 def log_source_diagnostics(collection, logger, info_level=None, warning_level=None):
     """Write one concise log entry per provider in a SourceCollection."""
