@@ -23,6 +23,21 @@ class SourceInventoryTests(unittest.TestCase):
         self.assertEqual(rows["Sparkle"]["entity_type"], "addon")
         self.assertEqual(rows["Rising Tides"]["entity_type"], "addon")
 
+    def test_domain_inventory_uses_observed_host_health_only(self):
+        rows = list_candidate_sources([{
+            "cooldown_scope": "host",
+            "source_host": "hupu.us",
+            "status": "cooldown",
+            "last_attempt": 1234,
+            "consecutive_failures": 2,
+        }])
+        hupu = next(row for row in rows if row["name"] == "HUPU.US")
+        addon = next(row for row in rows if row["name"] == "Sparkle")
+        self.assertEqual(hupu["availability_status"], "cooldown")
+        self.assertEqual(hupu["last_checked"], 1234)
+        self.assertEqual(hupu["consecutive_failures"], 2)
+        self.assertEqual(addon["availability_status"], "unverified")
+
 
 if __name__ == "__main__":
     unittest.main()
