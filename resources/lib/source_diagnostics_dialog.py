@@ -3,7 +3,10 @@
 import xbmcgui
 
 
-class SourceDiagnosticsDialog(xbmcgui.WindowXMLDialog):
+_WindowXMLDialog = getattr(xbmcgui, "WindowXMLDialog", object)
+
+
+class SourceDiagnosticsDialog(_WindowXMLDialog):
     """Render diagnostics in a wide textbox with a smaller skin font."""
 
     def __init__(self, addon_path, title, body):
