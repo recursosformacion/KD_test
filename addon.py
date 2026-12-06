@@ -88,10 +88,19 @@ from resources.lib import (
 
 
 def _delegate(module, function_name):
+    target = getattr(module, function_name)
+
     def invoke(*args, **kwargs):
-        module.configure(globals())
-        return getattr(module, function_name)(*args, **kwargs)
+        shared = {
+            key: value
+            for key, value in globals().items()
+            if getattr(value, "_delegate_module", None) is not module
+        }
+        module.configure(shared)
+        return target(*args, **kwargs)
+
     invoke.__name__ = function_name
+    invoke._delegate_module = module
     return invoke
 
 
