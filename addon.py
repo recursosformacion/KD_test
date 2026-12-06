@@ -1054,53 +1054,17 @@ def manage_channel(channel):
     )
 
 
-def _pick_and_manage(title, channels):
-    if not channels:
-        notify("No hay canales en este grupo.")
-        return
-    from resources.lib.channel_admin_service import channel_management_label
-    labels = [channel_management_label(channel) for channel in channels[:150]]
-    chosen = xbmcgui.Dialog().select(title, labels)
-    if chosen >= 0:
-        manage_channel(channels[chosen])
-
-
 def manage_channels():
     try:
-        repo = repository()
-        from resources.lib.channel_admin_service import group_channels_for_management
-        groups = group_channels_for_management(repo.list_channels())
-        futbol_tg = groups["football_telegram"]
-        tdt_list = groups["tdt"]
-        radio_list = groups["radio"]
-        other_list = groups["other"]
-
-        selected = xbmcgui.Dialog().select(
-            "Gestión de canales — ¿qué quieres gestionar?",
-            [
-                "Canales de Fútbol / Telegram ({})".format(len(futbol_tg)),
-                "Canales de TDT ({})".format(len(tdt_list)),
-                "Emisoras de Radio ({})".format(len(radio_list)),
-                "Otras cadenas ({})".format(len(other_list)),
-                "Añadir canal de Telegram directamente a activos",
-                "Añadir candidato de Telegram a pendientes",
-                "Buscar canales en Telegram por palabras clave",
-            ],
+        from resources.lib.channel_management_ui import manage_channels_menu
+        manage_channels_menu(
+            repository(),
+            xbmcgui.Dialog(),
+            notify,
+            manage_channel,
+            add_channel,
+            discover_channels_interactive,
         )
-        if selected == 0:
-            _pick_and_manage("Canales de Fútbol / Telegram", futbol_tg)
-        elif selected == 1:
-            _pick_and_manage("Canales de TDT", tdt_list)
-        elif selected == 2:
-            _pick_and_manage("Emisoras de Radio", radio_list)
-        elif selected == 3:
-            _pick_and_manage("Otras cadenas", other_list)
-        elif selected == 4:
-            add_channel(False)
-        elif selected == 5:
-            add_channel(True)
-        elif selected == 6:
-            discover_channels_interactive()
     except Exception as exc:
         log("Error al gestionar canales: {}".format(exc), xbmc.LOGERROR)
         notify("Error en el catálogo: {}".format(exc), icon=xbmcgui.NOTIFICATION_ERROR)
