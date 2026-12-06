@@ -8,7 +8,7 @@ class SourceInventoryTests(unittest.TestCase):
         rows = list_candidate_sources()
         self.assertEqual(
             {row["name"] for row in rows},
-            {"HUPU.US", "Streamed", "reddi.soccerstreams.net", "Sparkle", "Rising Tides"},
+            {"HUPU.US", "Streamed", "reddi.soccerstreams.net"},
         )
         for row in rows:
             self.assertEqual(row["availability_status"], "unverified")
@@ -16,12 +16,11 @@ class SourceInventoryTests(unittest.TestCase):
             self.assertNotIn("authorization_status", row)
             self.assertNotIn("legal_status", row)
 
-    def test_domains_and_addons_are_not_mixed(self):
+    def test_entity_types_distinguish_domains_and_services(self):
         rows = {row["name"]: row for row in list_candidate_sources()}
         self.assertEqual(rows["HUPU.US"]["entity_type"], "domain")
         self.assertEqual(rows["reddi.soccerstreams.net"]["entity_type"], "domain")
-        self.assertEqual(rows["Sparkle"]["entity_type"], "addon")
-        self.assertEqual(rows["Rising Tides"]["entity_type"], "addon")
+        self.assertEqual(rows["Streamed"]["entity_type"], "service")
 
     def test_domain_inventory_uses_observed_host_health_only(self):
         rows = list_candidate_sources([{
@@ -32,11 +31,11 @@ class SourceInventoryTests(unittest.TestCase):
             "consecutive_failures": 2,
         }])
         hupu = next(row for row in rows if row["name"] == "HUPU.US")
-        addon = next(row for row in rows if row["name"] == "Sparkle")
+        streamed = next(row for row in rows if row["name"] == "Streamed")
         self.assertEqual(hupu["availability_status"], "cooldown")
         self.assertEqual(hupu["last_checked"], 1234)
         self.assertEqual(hupu["consecutive_failures"], 2)
-        self.assertEqual(addon["availability_status"], "unverified")
+        self.assertEqual(streamed["availability_status"], "unverified")
 
 
 if __name__ == "__main__":

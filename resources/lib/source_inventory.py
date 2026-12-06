@@ -14,8 +14,6 @@ _CANDIDATES = (
         "host": "reddi.soccerstreams.net",
         "priority": "normal",
     },
-    {"name": "Sparkle", "entity_type": "addon", "host": "", "priority": "normal"},
-    {"name": "Rising Tides", "entity_type": "addon", "host": "", "priority": "normal"},
 )
 
 
