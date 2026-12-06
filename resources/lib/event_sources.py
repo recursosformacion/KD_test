@@ -1,10 +1,14 @@
 # -*- coding: utf-8 -*-
 """Common registry for football fixture and broadcaster-metadata providers.
 
-This layer deliberately carries event metadata only. It never imports, resolves,
-validates or exposes media/playback URLs.
+Providers are collected concurrently and identical requests are cached in memory.
+This layer carries event metadata only; it never handles playback URLs.
 """
+import copy
+import json
 import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import RLock
 
 
 _RECORD_FIELDS = {
@@ -19,6 +23,8 @@ _RECORD_FIELDS = {
         "stale",
     ),
 }
+CACHE_TTL_SECONDS = {"fixture": 180, "broadcast": 60}
+MAX_PROVIDER_WORKERS = 4
 
 
 class SourceCollection:
@@ -30,15 +36,17 @@ class SourceCollection:
 
 
 class EventSourceRegistry:
-    """Register independent providers under a shared event-metadata contract.
+    """Register independent metadata providers behind one collection contract.
 
-    A provider is a callable accepting keyword arguments and returning an
-    iterable of dictionaries. Failures are isolated: one unavailable provider
-    does not prevent other providers from contributing records.
+    Slow providers run concurrently and fail independently. Results for the
+    same provider/type/context are reused for a short TTL; cached objects are
+    copied so callers cannot mutate the registry's snapshot.
     """
 
     def __init__(self):
         self._providers = {}
+        self._cache = {}
+        self._cache_lock = RLock()
 
     def register(self, source_id, record_type, fetcher, enabled=True):
         source_id = str(source_id or "").strip().casefold()
@@ -85,16 +93,70 @@ class EventSourceRegistry:
             ])
         return record
 
+    @staticmethod
+    def _cache_key(source_id, record_type, context):
+        signature = json.dumps(context, sort_keys=True, default=str, separators=(",", ":"))
+        return source_id, record_type, signature
+
+    def _collect_provider(self, source_id, provider, context):
+        record_type = provider["record_type"]
+        cache_key = self._cache_key(source_id, record_type, context)
+        now = time.monotonic()
+        ttl = CACHE_TTL_SECONDS[record_type]
+        with self._cache_lock:
+            cached = self._cache.get(cache_key)
+            if cached and now - cached["timestamp"] < ttl:
+                records = copy.deepcopy(cached["records"])
+                diagnostic = dict(cached["diagnostic"])
+                diagnostic.update(status="cached", elapsed_ms=0)
+                return records, diagnostic
+
+        started = time.monotonic()
+        try:
+            rows = list(provider["fetcher"](**context) or [])
+            normalized = [
+                self._normalize(source_id, record_type, row)
+                for row in rows
+            ]
+            normalized = [row for row in normalized if row is not None]
+            diagnostic = {
+                "provider_id": source_id,
+                "status": "ok" if normalized else "empty",
+                "received": len(rows),
+                "accepted": len(normalized),
+                "elapsed_ms": int((time.monotonic() - started) * 1000),
+                "error": "",
+            }
+            with self._cache_lock:
+                self._cache[cache_key] = {
+                    "timestamp": time.monotonic(),
+                    "records": copy.deepcopy(normalized),
+                    "diagnostic": dict(diagnostic),
+                }
+            return normalized, diagnostic
+        except Exception as exc:
+            return [], {
+                "provider_id": source_id,
+                "status": "error",
+                "received": 0,
+                "accepted": 0,
+                "elapsed_ms": int((time.monotonic() - started) * 1000),
+                "error": str(exc)[:500],
+            }
+
     def collect(self, record_type, **context):
         if record_type not in _RECORD_FIELDS:
             raise ValueError("Tipo de registro no admitido: {}".format(record_type))
 
         records = []
         diagnostics = []
+        active = []
         for source_id, provider in self._providers.items():
             if provider["record_type"] != record_type:
                 continue
-            if not provider["enabled"]:
+            if provider["enabled"]:
+                active.append((source_id, provider))
+            else:
                 diagnostics.append({
                     "provider_id": source_id,
                     "status": "disabled",
@@ -103,37 +165,20 @@ class EventSourceRegistry:
                     "elapsed_ms": 0,
                     "error": "",
                 })
-                continue
 
-            started = time.monotonic()
-            try:
-                rows = provider["fetcher"](**context) or []
-                rows = list(rows)
-                normalized = [
-                    self._normalize(source_id, record_type, row)
-                    for row in rows
+        if active:
+            workers = min(MAX_PROVIDER_WORKERS, len(active))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = [
+                    pool.submit(self._collect_provider, source_id, provider, context)
+                    for source_id, provider in active
                 ]
-                normalized = [row for row in normalized if row is not None]
-                records.extend(normalized)
-                diagnostics.append({
-                    "provider_id": source_id,
-                    "status": "ok" if normalized else "empty",
-                    "received": len(rows),
-                    "accepted": len(normalized),
-                    "elapsed_ms": int((time.monotonic() - started) * 1000),
-                    "error": "",
-                })
-            except Exception as exc:
-                diagnostics.append({
-                    "provider_id": source_id,
-                    "status": "error",
-                    "received": 0,
-                    "accepted": 0,
-                    "elapsed_ms": int((time.monotonic() - started) * 1000),
-                    "error": str(exc)[:500],
-                })
-        return SourceCollection(records, diagnostics)
+                for future in futures:
+                    provider_records, diagnostic = future.result()
+                    records.extend(provider_records)
+                    diagnostics.append(diagnostic)
 
+        return SourceCollection(records, diagnostics)
 
 
 def create_event_source_registry(fixture_fetcher=None, broadcast_fetcher=None):
@@ -147,7 +192,7 @@ def create_event_source_registry(fixture_fetcher=None, broadcast_fetcher=None):
         fixture_fetcher = fetch_upcoming_matches
     if broadcast_fetcher is None:
         from resources.lib.broadcast_schedule import fetch_spanish_broadcasts
-        broadcast_fetcher = fetch_spanish_broadcasts
+        broadcast_fetcher = broadcast_fetcher = fetch_spanish_broadcasts
 
     registry = EventSourceRegistry()
     registry.register("espn_fixtures", "fixture", fixture_fetcher)

@@ -143,5 +143,52 @@ class EventSourceRegistryTests(unittest.TestCase):
             registry.register("unknown", "stream", lambda **kwargs: [])
 
 
+    def test_identical_provider_request_uses_ttl_cache_and_returns_copy(self):
+        calls = []
+        registry = EventSourceRegistry()
+        registry.register("cached", "fixture", lambda **kwargs: calls.append(kwargs) or [{
+            "id": "one", "home_team": "A", "away_team": "B",
+        }])
+
+        first = registry.collect("fixture", league="laliga")
+        first.records[0]["home_team"] = "MUTATED"
+        second = registry.collect("fixture", league="laliga")
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(second.records[0]["home_team"], "A")
+        self.assertEqual(second.diagnostics[0]["status"], "cached")
+
+    def test_different_request_contexts_do_not_share_cache(self):
+        calls = []
+        registry = EventSourceRegistry()
+        registry.register("contextual", "fixture", lambda **kwargs: (
+            calls.append(kwargs["league"]) or [{
+                "id": kwargs["league"], "home_team": "A", "away_team": "B",
+            }]
+        ))
+
+        registry.collect("fixture", league="laliga")
+        registry.collect("fixture", league="premier")
+
+        self.assertEqual(calls, ["laliga", "premier"])
+
+    def test_providers_are_collected_concurrently(self):
+        from threading import Barrier
+        barrier = Barrier(2)
+        registry = EventSourceRegistry()
+
+        def provider(event_id, **kwargs):
+            barrier.wait(timeout=1)
+            return [{"id": event_id, "home_team": "A", "away_team": "B"}]
+
+        registry.register("one", "fixture", lambda **kw: provider("one", **kw))
+        registry.register("two", "fixture", lambda **kw: provider("two", **kw))
+
+        result = registry.collect("fixture")
+
+        self.assertEqual({row["provider_id"] for row in result.records}, {"one", "two"})
+        self.assertEqual([row["status"] for row in result.diagnostics], ["ok", "ok"])
+
+
 if __name__ == "__main__":
     unittest.main()
