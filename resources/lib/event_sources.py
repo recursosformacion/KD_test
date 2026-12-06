@@ -9,12 +9,10 @@ import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Event, RLock
-
 from resources.lib.source_circuit_breaker import (
     SourceCircuitBreaker,
     fetch_with_circuit_breaker,
 )
-
 _RECORD_FIELDS = {
     "fixture": (
         "id", "league", "home_team", "away_team", "kickoff_utc",
@@ -28,30 +26,25 @@ _RECORD_FIELDS = {
     ),
 }
 CACHE_TTL_SECONDS = {"fixture": 180, "broadcast": 180}
+STALE_CACHE_TTL_SECONDS = 900
 MAX_PROVIDER_WORKERS = 6
-
 class SourceCollection:
     """Records and per-provider diagnostics returned by one collection run."""
-
     def __init__(self, records=None, diagnostics=None):
         self.records = list(records or [])
         self.diagnostics = list(diagnostics or [])
-
 class EventSourceRegistry:
     """Register independent metadata providers behind one collection contract.
-
     Slow providers run concurrently and fail independently. Results for the
     same provider/type/context are reused for a short TTL; cached objects are
     copied so callers cannot mutate the registry's snapshot.
     """
-
     def __init__(self, circuit_breaker=None):
         self._providers = {}
         self.circuit_breaker = circuit_breaker or SourceCircuitBreaker()
         self._cache = {}
         self._cache_lock = RLock()
         self._inflight = {}
-
     def register(self, source_id, record_type, fetcher, enabled=True, source_url=''):
         source_id = str(source_id or "").strip().casefold()
         if not source_id:
@@ -143,6 +136,10 @@ class EventSourceRegistry:
             if diagnostic["status"] in ("cooldown", "dns_error", "conn_reset",
                                          "timeout", "http_error", "parse_error"):
                 diagnostic["elapsed_ms"] = int((time.monotonic() - started) * 1000)
+                if cached and time.monotonic() - cached["timestamp"] <= STALE_CACHE_TTL_SECONDS:
+                    stale = copy.deepcopy(cached["records"])
+                    diagnostic.update(received=len(stale), accepted=len(stale), stale=True)
+                    return stale, diagnostic
                 return [], diagnostic
             normalized = [
                 self._normalize(source_id, record_type, row)
