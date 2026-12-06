@@ -6,10 +6,10 @@ import xbmcgui
 class SourceDiagnosticsDialog(xbmcgui.WindowXMLDialog):
     """Render diagnostics in a wide textbox with a smaller skin font."""
 
-    def __init__(self, title, body):
+    def __init__(self, addon_path, title, body):
         super(SourceDiagnosticsDialog, self).__init__(
             "SourceDiagnostics.xml",
-            "",
+            addon_path,
             "Default",
             "1080i",
         )
@@ -21,8 +21,8 @@ class SourceDiagnosticsDialog(xbmcgui.WindowXMLDialog):
         self.getControl(11).setText(self.body)
 
 
-def show_source_diagnostics(title, body):
+def show_source_diagnostics(addon_path, title, body):
     """Open the custom full-screen diagnostics dialog."""
-    dialog = SourceDiagnosticsDialog(title, body)
+    dialog = SourceDiagnosticsDialog(addon_path, title, body)
     dialog.doModal()
     del dialog
