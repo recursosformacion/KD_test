@@ -47,7 +47,7 @@ class ScanControllerTests(unittest.TestCase):
     def open_settings(self):
         self.settings_opened.append(True)
 
-    def run(self, summary=None, error=None, refresh=False):
+    def run_scan(self, summary=None, error=None, refresh=False):
         def scan_runner(config, repo, **kwargs):
             self.calls.append((config, repo, kwargs))
             kwargs["on_progress"](37, "Leyendo fuentes")
@@ -120,7 +120,7 @@ class ScanControllerTests(unittest.TestCase):
         self.assertEqual(self.messages[0][0], "M3U lista: 1 TDT.")
 
     def test_scan_receives_progress_and_cancellation_callbacks(self):
-        result = self.run({"national": ["one"]})
+        result = self.run_scan({"national": ["one"]})
         _, _, kwargs = self.calls[0]
         self.assertEqual(kwargs["gui"], "fake-kodi-gui")
         self.assertTrue(kwargs["interactive"])
@@ -134,7 +134,7 @@ class ScanControllerTests(unittest.TestCase):
         self.assertEqual(self.messages[0][0], "M3U lista: 1 TDT.")
 
     def test_refresh_uses_tdt_heading_and_flag(self):
-        self.run({"national": ["one"]}, refresh=True)
+        self.run_scan({"national": ["one"]}, refresh=True)
         self.assertEqual(
             self.progress.created,
             [("MatchFinder", "Actualizando TDT y Radios…")],
@@ -142,27 +142,27 @@ class ScanControllerTests(unittest.TestCase):
         self.assertTrue(self.calls[0][2]["refresh_tdt_radios"])
 
     def test_canceled_scan_does_not_show_summary(self):
-        result = self.run({"canceled": True})
+        result = self.run_scan({"canceled": True})
         self.assertEqual(result, {"canceled": True})
         self.assertEqual(self.messages, [])
         self.assertTrue(self.progress.closed)
 
     def test_no_channels_shows_existing_warning(self):
-        result = self.run({"no_channels": True})
+        result = self.run_scan({"no_channels": True})
         self.assertTrue(result["no_channels"])
         self.assertIn("Sin canales ni palabras clave activas.", self.messages[0][0])
         self.assertEqual(self.messages[0][1], {"icon": "warning"})
         self.assertTrue(self.progress.closed)
 
     def test_telegram_error_is_reported_and_dialog_closed(self):
-        result = self.run(error=FakeTelegramError("sesión caducada"))
+        result = self.run_scan(error=FakeTelegramError("sesión caducada"))
         self.assertIsNone(result)
         self.assertEqual(self.logs, [("Telegram: sesión caducada", "ERROR")])
         self.assertEqual(self.messages, [("sesión caducada", {"icon": "error"})])
         self.assertTrue(self.progress.closed)
 
     def test_unexpected_error_is_reported_and_dialog_closed(self):
-        result = self.run(error=RuntimeError("db unavailable"))
+        result = self.run_scan(error=RuntimeError("db unavailable"))
         self.assertIsNone(result)
         self.assertEqual(self.logs, [
             ("Error durante la búsqueda: db unavailable", "ERROR")
