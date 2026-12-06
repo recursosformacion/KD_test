@@ -6,9 +6,12 @@ This layer carries event metadata only; it never handles playback URLs.
 """
 import copy
 import json
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Event, RLock
+
+from resources.lib.source_circuit_breaker import SourceCircuitBreaker
 
 
 _RECORD_FIELDS = {
@@ -43,8 +46,9 @@ class EventSourceRegistry:
     copied so callers cannot mutate the registry's snapshot.
     """
 
-    def __init__(self):
+    def __init__(self, circuit_breaker=None):
         self._providers = {}
+        self.circuit_breaker = circuit_breaker or SourceCircuitBreaker()
         self._cache = {}
         self._cache_lock = RLock()
         self._inflight = {}
@@ -131,20 +135,24 @@ class EventSourceRegistry:
 
         started = time.monotonic()
         try:
-            rows = list(provider["fetcher"](**context) or [])
+            rows, diagnostic = self.circuit_breaker.run(
+                source_id, provider["fetcher"], context
+            )
+            if diagnostic["status"] in ("cooldown", "dns_error", "conn_reset",
+                                         "timeout", "http_error", "parse_error"):
+                diagnostic["elapsed_ms"] = int((time.monotonic() - started) * 1000)
+                return [], diagnostic
             normalized = [
                 self._normalize(source_id, record_type, row)
                 for row in rows
             ]
             normalized = [row for row in normalized if row is not None]
-            diagnostic = {
-                "provider_id": source_id,
-                "status": "ok" if normalized else "empty",
+            diagnostic.update({
                 "received": len(rows),
                 "accepted": len(normalized),
                 "elapsed_ms": int((time.monotonic() - started) * 1000),
                 "error": "",
-            }
+            })
             with self._cache_lock:
                 self._cache[cache_key] = {
                     "timestamp": time.monotonic(),
@@ -155,11 +163,12 @@ class EventSourceRegistry:
         except Exception as exc:
             return [], {
                 "provider_id": source_id,
-                "status": "error",
+                "status": "parse_error",
                 "received": 0,
                 "accepted": 0,
                 "elapsed_ms": int((time.monotonic() - started) * 1000),
                 "error": str(exc)[:500],
+                "error_type": type(exc).__name__,
             }
         finally:
             with self._cache_lock:
@@ -218,6 +227,7 @@ class EventSourceRegistry:
 
 def create_event_source_registry(
     fixture_fetcher=None, broadcast_fetcher=None, independent_broadcast_fetcher=None,
+    cache_dir=None,
 ):
     """Build the default metadata registry without coupling callers to providers.
 
@@ -231,7 +241,8 @@ def create_event_source_registry(
         from resources.lib.broadcast_schedule import fetch_spanish_broadcasts
         broadcast_fetcher = fetch_spanish_broadcasts
 
-    registry = EventSourceRegistry()
+    state_path = os.path.join(cache_dir, "source_circuit_breaker.json") if cache_dir else None
+    registry = EventSourceRegistry(SourceCircuitBreaker(state_path=state_path))
     registry.register("espn_fixtures", "fixture", fixture_fetcher)
     registry.register("tvevents_broadcasts", "broadcast", broadcast_fetcher)
     if independent_broadcast_fetcher is None:
@@ -254,9 +265,12 @@ def log_source_diagnostics(collection, logger, info_level=None, warning_level=No
             diagnostic["elapsed_ms"],
             " · " + diagnostic["error"] if diagnostic["error"] else "",
         )
+        status = diagnostic["status"]
         level = (
-            warning_level
-            if diagnostic["status"] == "error"
+            getattr(__import__("xbmc"), "LOGERROR", warning_level)
+            if status in ("dns_error", "conn_reset")
+            else warning_level
+            if status in ("timeout", "http_error", "parse_error", "cooldown")
             else info_level
         )
         if level is None:
