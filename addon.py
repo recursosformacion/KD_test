@@ -1041,46 +1041,17 @@ def discover_channels_interactive():
 
 
 def manage_channel(channel):
-    repo = repository()
-    identifier = channel["identifier"]
-    status = channel["status"]
-    from resources.lib.channel_admin_service import channel_management_options
-    options = channel_management_options(channel)
-    selected = xbmcgui.Dialog().select(
-        "{} — {} ({})".format(
-            channel["display_name"] or identifier,
-            STATUS_LABELS[status],
-            CATEGORY_LABELS.get(channel.get("category", "OTRAS"), "Otras"),
-        ),
-        options,
+    from resources.lib.channel_management_ui import manage_channel_dialog
+    manage_channel_dialog(
+        channel,
+        repository(),
+        xbmcgui.Dialog(),
+        CATEGORY_LABELS,
+        notify,
+        lambda message: notify(message, icon=xbmcgui.NOTIFICATION_ERROR),
+        scan,
+        change_category_dialog,
     )
-    if selected < 0 or options[selected] == "Volver":
-        return
-    selected_action = options[selected]
-    try:
-        if selected_action == "Verificar ahora":
-            scan([identifier])
-            return
-        if selected_action in ("Añadir a favoritos", "Quitar de favoritos"):
-            repo.set_favorite(identifier, not channel.get("is_favorite"))
-        elif selected_action == "Cambiar categoría":
-            change_category_dialog(identifier)
-            return
-        elif selected_action == "Activar / restaurar":
-            repo.set_status(identifier, "active")
-        elif selected_action == "Marcar como sospechoso":
-            repo.set_status(identifier, "suspect")
-        elif selected_action == "Archivar":
-            repo.set_status(identifier, "archived")
-        elif selected_action == "Eliminar del catálogo":
-            if not xbmcgui.Dialog().yesno(
-                "Eliminar canal", "¿Eliminar {} y su historial?".format(identifier)
-            ):
-                return
-            repo.remove_channel(identifier)
-        notify("Catálogo actualizado.")
-    except Exception as exc:
-        notify("No se pudo actualizar: {}".format(exc), icon=xbmcgui.NOTIFICATION_ERROR)
 
 
 def _pick_and_manage(title, channels):
