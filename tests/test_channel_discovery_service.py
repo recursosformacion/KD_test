@@ -39,6 +39,16 @@ class ChannelDiscoveryServiceTests(unittest.TestCase):
             ],
         )
 
+    def test_labels_normalize_identifiers_with_or_without_at_prefix(self):
+        results = [
+            {"display_name": "Canal Uno", "identifier": "@uno", "subscribers": 1},
+            {"display_name": "Canal Dos", "identifier": "dos", "subscribers": 2},
+        ]
+        self.assertEqual(
+            build_discovery_result_labels(results),
+            ["Canal Uno (@uno) — 1 suscr.", "Canal Dos (@dos) — 2 suscr."],
+        )
+
     def test_saves_only_selected_results(self):
         repo = FakeRepository()
         results = [
