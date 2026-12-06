@@ -18,15 +18,18 @@ def deduplicate_keywords(keywords):
 def build_discovery_result_labels(results, existing_identifiers=()):
     """Build the exact labels shown when selecting Telegram search results."""
     existing = set(existing_identifiers or ())
-    return [
-        "{} (@{}) — {} suscr.{}".format(
-            item["display_name"],
-            item["identifier"],
-            item["subscribers"],
-            " [ya guardado]" if item["identifier"] in existing else "",
+    labels = []
+    for item in results or []:
+        identifier = str(item["identifier"] or "").lstrip("@")
+        labels.append(
+            "{} (@{}) — {} suscr.{}".format(
+                item["display_name"],
+                identifier,
+                item["subscribers"],
+                " [ya guardado]" if item["identifier"] in existing else "",
+            )
         )
-        for item in results or []
-    ]
+    return labels
 
 
 def save_selected_discovery_channels(repository, results, selected_indices):
