@@ -123,6 +123,7 @@ class SourceCircuitBreaker:
         state.update({
             "status": error_type,
             "last_failure": failed_at,
+            "last_attempt": failed_at,
             "consecutive_failures": failures,
             "retry_at": failed_at + cooldown,
             "cooldown_seconds": cooldown,
