@@ -84,6 +84,48 @@ class AddonDispatchSmokeTests(unittest.TestCase):
                 self.assertEqual(ended, [handle])
                 self.assertGreaterEqual(len(added_items), 2)
 
+    def test_all_internal_imports_resolve(self):
+        import ast
+        import pathlib
+
+        stubs = {}
+        for mod_name in ("xbmc", "xbmcaddon", "xbmcgui", "xbmcplugin", "xbmcvfs"):
+            m = types.ModuleType(mod_name)
+            m.LOGINFO = 1
+            m.LOGWARNING = 2
+            m.LOGERROR = 3
+            m.LOGDEBUG = 0
+            m.NOTIFICATION_INFO = "i"
+            m.NOTIFICATION_WARNING = "w"
+            m.NOTIFICATION_ERROR = "e"
+            m.WindowDialog = object
+            m.Addon = object
+            m.translatePath = lambda p: p
+            stubs[mod_name] = m
+
+        broken = []
+        with patch.dict(sys.modules, stubs):
+            files = [pathlib.Path("addon.py"), pathlib.Path("service.py")] + sorted(
+                pathlib.Path("resources").rglob("*.py")
+            )
+            for path in files:
+                if "vendor" in path.parts:
+                    continue
+                tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"), filename=str(path))
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("resources."):
+                        mod = importlib.import_module(node.module)
+                        for alias in node.names:
+                            if alias.name == "*":
+                                continue
+                            if hasattr(mod, alias.name):
+                                continue
+                            try:
+                                importlib.import_module("{}.{}".format(node.module, alias.name))
+                            except ImportError:
+                                broken.append("{}:{} -> {}.{}".format(path, node.lineno, node.module, alias.name))
+        self.assertEqual(broken, [])
+
 
 if __name__ == "__main__":
     unittest.main()

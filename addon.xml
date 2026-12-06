@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.50" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.51" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -14,6 +14,6 @@
     <reuselanguageinvoker>true</reuselanguageinvoker>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.50: corrige RecursionError al arrancar MatchFinder causado por _delegate/configure en addon.py.</news>
+    <news>0.10.51: corrige ImportError de broadcast_stream_matches_event al abrir el detalle de un partido y añade verificación automática de todos los imports internos.</news>
   </extension>
 </addon>

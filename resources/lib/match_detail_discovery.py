@@ -7,10 +7,10 @@ def configure(namespace):
 
 def load_match_detail_candidates(source_registry, matches, config, team_filter):
     import os
-    from resources.lib.broadcast_schedule import broadcast_stream_matches_event
     from resources.lib.broadcast_schedule_service import load_broadcast_schedule
     from resources.lib.match_schedule import (
         broadcast_matches_event,
+        broadcast_stream_matches_event,
         matching_stream_candidates,
         matching_unverified_candidates,
     )
