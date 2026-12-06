@@ -131,7 +131,7 @@ class ScanControllerTests(unittest.TestCase):
         self.assertFalse(kwargs["is_canceled"]())
         self.assertEqual(result, {"national": ["one"]})
         self.assertTrue(self.progress.closed)
-        self.assertEqual(self.messages[0][0], "M3U lista: 1 en TDT.")
+        self.assertEqual(self.messages[0][0], "1 canal TV.")
 
     def test_refresh_uses_tdt_heading_and_flag(self):
         self.run_scan({"national": ["one"]}, refresh=True)
