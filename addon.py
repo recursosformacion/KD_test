@@ -78,145 +78,54 @@ def _channel_label(channel):
 
 # --- Main navigation: three independent areas ---
 
-def main_menu(*args, **kwargs):
-    from resources.lib import addon_navigation
-    addon_navigation.configure(globals())
-    return addon_navigation.main_menu(*args, **kwargs)
+from resources.lib import (
+    addon_navigation as _addon_navigation,
+    addon_playback as _addon_playback,
+    addon_catalog_ui as _addon_catalog_ui,
+    addon_channel_admin as _addon_channel_admin,
+    match_schedule_controller as _match_schedule_controller,
+)
 
-def tv_menu(*args, **kwargs):
-    from resources.lib import addon_navigation
-    addon_navigation.configure(globals())
-    return addon_navigation.tv_menu(*args, **kwargs)
 
-def radio_menu(*args, **kwargs):
-    from resources.lib import addon_navigation
-    addon_navigation.configure(globals())
-    return addon_navigation.radio_menu(*args, **kwargs)
+def _delegate(module, function_name):
+    def invoke(*args, **kwargs):
+        module.configure(globals())
+        return getattr(module, function_name)(*args, **kwargs)
+    invoke.__name__ = function_name
+    return invoke
 
-def football_menu(*args, **kwargs):
-    from resources.lib import addon_navigation
-    addon_navigation.configure(globals())
-    return addon_navigation.football_menu(*args, **kwargs)
 
-def export_catalog_m3us(*args, **kwargs):
-    from resources.lib import addon_navigation
-    addon_navigation.configure(globals())
-    return addon_navigation.export_catalog_m3us(*args, **kwargs)
+main_menu = _delegate(_addon_navigation, "main_menu")
+tv_menu = _delegate(_addon_navigation, "tv_menu")
+radio_menu = _delegate(_addon_navigation, "radio_menu")
+football_menu = _delegate(_addon_navigation, "football_menu")
+export_catalog_m3us = _delegate(_addon_navigation, "export_catalog_m3us")
+admin_menu = _delegate(_addon_navigation, "admin_menu")
+browse_category = _delegate(_addon_navigation, "browse_category")
+_render_channel_page = _delegate(_addon_navigation, "_render_channel_page")
 
-def admin_menu(*args, **kwargs):
-    from resources.lib import addon_navigation
-    addon_navigation.configure(globals())
-    return addon_navigation.admin_menu(*args, **kwargs)
+play_channel = _delegate(_addon_playback, "play_channel")
+play_stream_candidate = _delegate(_addon_playback, "play_stream_candidate")
+_open_url_in_browser = _delegate(_addon_playback, "_open_url_in_browser")
+open_external_candidate = _delegate(_addon_playback, "open_external_candidate")
+show_candidate_url = _delegate(_addon_playback, "show_candidate_url")
 
-def browse_category(*args, **kwargs):
-    from resources.lib import addon_navigation
-    addon_navigation.configure(globals())
-    return addon_navigation.browse_category(*args, **kwargs)
+toggle_favorite = _delegate(_addon_catalog_ui, "toggle_favorite")
+change_category_dialog = _delegate(_addon_catalog_ui, "change_category_dialog")
+_select_country = _delegate(_addon_catalog_ui, "_select_country")
+explore_worldwide = _delegate(_addon_catalog_ui, "explore_worldwide")
+_prompt_channel = _delegate(_addon_catalog_ui, "_prompt_channel")
+_create_custom_keyword_set = _delegate(_addon_catalog_ui, "_create_custom_keyword_set")
+manage_keyword_sets = _delegate(_addon_catalog_ui, "manage_keyword_sets")
 
-def _render_channel_page(*args, **kwargs):
-    from resources.lib import addon_navigation
-    addon_navigation.configure(globals())
-    return addon_navigation._render_channel_page(*args, **kwargs)
-
-def play_channel(*args, **kwargs):
-    from resources.lib import addon_playback
-    addon_playback.configure(globals())
-    return addon_playback.play_channel(*args, **kwargs)
-
-def play_stream_candidate(*args, **kwargs):
-    from resources.lib import addon_playback
-    addon_playback.configure(globals())
-    return addon_playback.play_stream_candidate(*args, **kwargs)
-
-def _open_url_in_browser(*args, **kwargs):
-    from resources.lib import addon_playback
-    addon_playback.configure(globals())
-    return addon_playback._open_url_in_browser(*args, **kwargs)
-
-def open_external_candidate(*args, **kwargs):
-    from resources.lib import addon_playback
-    addon_playback.configure(globals())
-    return addon_playback.open_external_candidate(*args, **kwargs)
-
-def show_candidate_url(*args, **kwargs):
-    from resources.lib import addon_playback
-    addon_playback.configure(globals())
-    return addon_playback.show_candidate_url(*args, **kwargs)
-
-def toggle_favorite(*args, **kwargs):
-    from resources.lib import addon_catalog_ui
-    addon_catalog_ui.configure(globals())
-    return addon_catalog_ui.toggle_favorite(*args, **kwargs)
-
-def change_category_dialog(*args, **kwargs):
-    from resources.lib import addon_catalog_ui
-    addon_catalog_ui.configure(globals())
-    return addon_catalog_ui.change_category_dialog(*args, **kwargs)
-
-def _select_country(*args, **kwargs):
-    from resources.lib import addon_catalog_ui
-    addon_catalog_ui.configure(globals())
-    return addon_catalog_ui._select_country(*args, **kwargs)
-
-def explore_worldwide(*args, **kwargs):
-    from resources.lib import addon_catalog_ui
-    addon_catalog_ui.configure(globals())
-    return addon_catalog_ui.explore_worldwide(*args, **kwargs)
-
-def _prompt_channel(*args, **kwargs):
-    from resources.lib import addon_catalog_ui
-    addon_catalog_ui.configure(globals())
-    return addon_catalog_ui._prompt_channel(*args, **kwargs)
-
-def _create_custom_keyword_set(*args, **kwargs):
-    from resources.lib import addon_catalog_ui
-    addon_catalog_ui.configure(globals())
-    return addon_catalog_ui._create_custom_keyword_set(*args, **kwargs)
-
-def manage_keyword_sets(*args, **kwargs):
-    from resources.lib import addon_catalog_ui
-    addon_catalog_ui.configure(globals())
-    return addon_catalog_ui.manage_keyword_sets(*args, **kwargs)
-
-def show_invites(*args, **kwargs):
-    from resources.lib import addon_channel_admin
-    addon_channel_admin.configure(globals())
-    return addon_channel_admin.show_invites(*args, **kwargs)
-
-def add_channel(*args, **kwargs):
-    from resources.lib import addon_channel_admin
-    addon_channel_admin.configure(globals())
-    return addon_channel_admin.add_channel(*args, **kwargs)
-
-def discover_channels_interactive(*args, **kwargs):
-    from resources.lib import addon_channel_admin
-    addon_channel_admin.configure(globals())
-    return addon_channel_admin.discover_channels_interactive(*args, **kwargs)
-
-def manage_channel(*args, **kwargs):
-    from resources.lib import addon_channel_admin
-    addon_channel_admin.configure(globals())
-    return addon_channel_admin.manage_channel(*args, **kwargs)
-
-def manage_channels(*args, **kwargs):
-    from resources.lib import addon_channel_admin
-    addon_channel_admin.configure(globals())
-    return addon_channel_admin.manage_channels(*args, **kwargs)
-
-def scan(*args, **kwargs):
-    from resources.lib import addon_channel_admin
-    addon_channel_admin.configure(globals())
-    return addon_channel_admin.scan(*args, **kwargs)
-
-def show_scheduled_info(*args, **kwargs):
-    from resources.lib import addon_channel_admin
-    addon_channel_admin.configure(globals())
-    return addon_channel_admin.show_scheduled_info(*args, **kwargs)
-
-def show_m3u_location(*args, **kwargs):
-    from resources.lib import addon_channel_admin
-    addon_channel_admin.configure(globals())
-    return addon_channel_admin.show_m3u_location(*args, **kwargs)
+show_invites = _delegate(_addon_channel_admin, "show_invites")
+add_channel = _delegate(_addon_channel_admin, "add_channel")
+discover_channels_interactive = _delegate(_addon_channel_admin, "discover_channels_interactive")
+manage_channel = _delegate(_addon_channel_admin, "manage_channel")
+manage_channels = _delegate(_addon_channel_admin, "manage_channels")
+scan = _delegate(_addon_channel_admin, "scan")
+show_scheduled_info = _delegate(_addon_channel_admin, "show_scheduled_info")
+show_m3u_location = _delegate(_addon_channel_admin, "show_m3u_location")
 
 
 class _QRInviteDialog(xbmcgui.WindowDialog):
@@ -262,100 +171,18 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
             self.close()
 
 
-def show_match_schedule(team_only=False, match_id="", unmatched_only=False, today_only=False):
-    from resources.lib.match_schedule_controller import configure, show_match_schedule as render_schedule
-    configure(globals())
-    return render_schedule(team_only, match_id, unmatched_only, today_only)
-
-
-
-0def run():
+show_match_schedule = _delegate(_match_schedule_controller, "show_match_schedule")
+def run():
     global ADDON, HANDLE
     ADDON = xbmcaddon.Addon()
     HANDLE = int(sys.argv[1]) if len(sys.argv) > 1 else -1
     params = {}
     if len(sys.argv) > 2 and sys.argv[2]:
         params = dict(parse_qsl(sys.argv[2].lstrip("?")))
-    action = params.get("action")
-    if action == "browse":
-        browse_category(
-            params.get("category", "TDT"),
-            country=params.get("country", ""),
-            region=params.get("region", ""),
-            topic=params.get("topic", ""),
-            page=int(params.get("page", "0") or "0"),
-        )
-    elif action == "explore_world":
-        explore_worldwide(preset_category=params.get("category", ""), ask_query=False)
-    elif action == "world_search":
-        explore_worldwide(preset_category="", ask_query=True)
-    elif action == "favorites":
-        _render_channel_page(repository(), favorites_only=True, page=int(params.get("page", "0") or "0"))
-    elif action == "play":
-        play_channel(params.get("identifier", ""))
-    elif action == "play_candidate":
-        play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""), use_easyproxy=params.get("easyproxy") == "1", legal_status=params.get("legal", "authorized"), url_kind=params.get("kind", "unknown"), referer=params.get("referer", ""), user_agent=params.get("ua", ""))
-    elif action == "show_candidate_url":
-        show_candidate_url(params.get("url", ""), params.get("title", "Fuente de vídeo"))
-    elif action == "open_external_candidate":
-        open_external_candidate(params.get("url", ""), params.get("title", "Fuente externa"), legal_status=params.get("legal", "authorized"))
-    elif action == "scheduled_info":
-        show_scheduled_info(
-            params.get("home", ""), params.get("away", ""),
-            params.get("when", ""), params.get("channels", ""),
-            params.get("state", "Programado"),
-            team_only=params.get("team") == "1",
-            today_only=params.get("today") == "1",
-        )
-    elif action == "toggle_fav":
-        toggle_favorite(params.get("identifier", ""))
-    elif action == "change_cat":
-        change_category_dialog(params.get("identifier", ""))
-    elif action == "channel_menu":
-        ch = repository().get_channel(params.get("identifier", ""))
-        if ch:
-            manage_channel(ch)
-    elif action == "tv_menu":
-        tv_menu()
-    elif action == "radio_menu":
-        radio_menu()
-    elif action == "football_menu":
-        football_menu()
-    elif action == "export_catalogs":
-        export_catalog_m3us(refresh=params.get("refresh") == "1")
-    elif action == "admin":
-        admin_menu()
-    elif action == "scan":
-        scan(refresh_tdt_radios=False)
-    elif action == "schedule":
-        show_match_schedule(
-            team_only=params.get("team") == "1",
-            today_only=params.get("today") == "1",
-        )
-    elif action == "match_detail":
-        show_match_schedule(
-            team_only=params.get("team") == "1",
-            match_id=params.get("match_id", ""),
-            today_only=params.get("today") == "1",
-        )
-    elif action == "unmatched_sources":
-        show_match_schedule(unmatched_only=True)
-    elif action == "refresh_tdt":
-        scan(refresh_tdt_radios=True)
-    elif action == "discover":
-        discover_channels_interactive()
-    elif action == "keywords":
-        manage_keyword_sets()
-    elif action == "invites":
-        show_invites()
-    elif action == "show":
-        show_m3u_location()
-    elif action == "settings":
-        ADDON.openSettings()
-    elif action == "channels":
-        manage_channels()
-    else:
-        main_menu()
+    from resources.lib.addon_dispatch import configure, dispatch
+    configure(globals())
+    return dispatch(params)
+
 
 
 if __name__ == "__main__":
