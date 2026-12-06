@@ -266,9 +266,13 @@ def log_source_diagnostics(collection, logger, info_level=None, warning_level=No
             " · " + diagnostic["error"] if diagnostic["error"] else "",
         )
         status = diagnostic["status"]
+        try:
+            import xbmc
+            error_level = getattr(xbmc, "LOGERROR", warning_level)
+        except ImportError:
+            error_level = warning_level
         level = (
-            getattr(__import__("xbmc"), "LOGERROR", warning_level)
-            if status in ("dns_error", "conn_reset")
+            error_level if status in ("dns_error", "conn_reset")
             else warning_level
             if status in ("timeout", "http_error", "parse_error", "cooldown")
             else info_level
