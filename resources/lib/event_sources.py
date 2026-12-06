@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """Common registry for football fixture and broadcaster-metadata providers.
-
 Providers are collected concurrently and identical requests are cached in memory.
 This layer carries event metadata only; it never handles playback URLs.
 """
