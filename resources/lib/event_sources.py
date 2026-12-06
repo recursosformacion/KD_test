@@ -11,7 +11,10 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Event, RLock
 
-from resources.lib.source_circuit_breaker import SourceCircuitBreaker
+from resources.lib.source_circuit_breaker import (
+    SourceCircuitBreaker,
+    fetch_with_circuit_breaker,
+)
 
 _RECORD_FIELDS = {
     "fixture": (
@@ -133,8 +136,9 @@ class EventSourceRegistry:
 
         started = time.monotonic()
         try:
-            rows, diagnostic = self.circuit_breaker.run(
+            rows, diagnostic = fetch_with_circuit_breaker(
                 source_id, provider["fetcher"], context,
+                breaker=self.circuit_breaker,
                 source_url=provider.get("source_url", ""),
             )
             if diagnostic["status"] in ("cooldown", "dns_error", "conn_reset",
