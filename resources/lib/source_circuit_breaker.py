@@ -70,7 +70,10 @@ class SourceCircuitBreaker:
         try:
             with open(self.state_path, "r", encoding="utf-8") as stream:
                 payload = json.load(stream)
-            return payload if isinstance(payload, dict) else {}
+            return {
+                str(key): value for key, value in payload.items()
+                if isinstance(value, dict)
+            } if isinstance(payload, dict) else {}
         except (OSError, ValueError, TypeError, UnicodeError):
             return {}
 
