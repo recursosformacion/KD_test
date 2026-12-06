@@ -14,6 +14,6 @@
     <reuselanguageinvoker>true</reuselanguageinvoker>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.56: fondo opaco de diagnóstico; el resumen distingue emisiones de Fútbol conservadas de enlaces comprobados en el escaneo actual.</news>
+    <news>0.10.56: diagnóstico con fondo opaco; el resumen separa emisiones de Fútbol del catálogo y enlaces comprobados en el escaneo Telegram actual.</news>
   </extension>
 </addon>
