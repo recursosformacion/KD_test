@@ -2,7 +2,7 @@
 """Action dispatcher for MatchFinder's Kodi entry point."""
 
 def configure(namespace):
-    globals().update(namespace)
+    globals().update({key: value for key, value in namespace.items() if not key.startswith('__')})
 
 
 def dispatch(params):
