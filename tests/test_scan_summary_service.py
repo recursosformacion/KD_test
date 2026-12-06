@@ -21,7 +21,7 @@ class ScanSummaryServiceTests(unittest.TestCase):
         self.assertEqual(level, "info")
         self.assertEqual(
             message,
-            "M3U lista: 2 TDT + 1 RADIOS + 3 FUTBOL. "
+            "M3U lista: 2 en TDT + 1 en RADIOS + 3 en FÚTBOL. "
             "(2 eliminados, 12 fuentes / 8 enlaces examinados, "
             "5 enlaces descartados por ser páginas web/HTML, no emisiones)",
         )
@@ -52,7 +52,7 @@ class ScanSummaryServiceTests(unittest.TestCase):
             "sources_scanned": 0,
             "links_found": 0,
         })
-        self.assertEqual(message, "M3U lista: 1 TDT.")
+        self.assertEqual(message, "M3U lista: 1 en TDT.")
         self.assertEqual(level, "info")
 
 
