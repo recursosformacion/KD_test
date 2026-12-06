@@ -11,11 +11,21 @@ def build_scan_summary(summary):
         ("FUTBOL", summary.get("futbol") or []),
         ("OTRAS", summary.get("otras") or []),
     ]
-    parts = [
-        "{} en {}".format(len(rows), {"TDT": "TDT", "RADIOS": "RADIOS", "FUTBOL": "FÚTBOL", "OTRAS": "OTRAS"}[label])
-        for label, rows in groups
-        if rows
-    ]
+    parts = []
+    for label, rows in groups:
+        if not rows:
+            continue
+        if label == "FUTBOL":
+            checked_now = int(summary.get("futbol_checked_this_scan") or 0)
+            parts.append(
+                "{} emisiones reproducibles en FÚTBOL ({} comprobadas en esta pasada)".format(
+                    len(rows), checked_now
+                )
+            )
+        else:
+            parts.append("{} en {}".format(
+                len(rows), {"TDT": "TDT", "RADIOS": "RADIOS", "OTRAS": "OTRAS"}[label]
+            ))
     if parts:
         removed_total = (
             len(summary.get("removed_dead") or [])
