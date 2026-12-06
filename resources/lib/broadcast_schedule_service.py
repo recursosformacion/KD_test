@@ -18,7 +18,10 @@ def load_broadcast_schedule(
     """
     import os
 
-    from resources.lib.broadcast_schedule import retain_future_broadcasts
+    from resources.lib.broadcast_schedule import (
+        _team_filter_matches,
+        retain_future_broadcasts,
+    )
     from resources.lib.event_sources import log_source_diagnostics
 
     broadcast_cache = os.path.join(cache_dir, "spanish_broadcasts.json")
@@ -26,7 +29,9 @@ def load_broadcast_schedule(
         "broadcast",
         cache_path=broadcast_cache,
         timeout=timeout,
-        team_filter=team_filter,
+        # Keep the provider request identical across club detail views; filter
+        # the cached complete response locally after collection.
+        team_filter="",
         include_all_channels=True,
     )
     broadcasts = collection.records

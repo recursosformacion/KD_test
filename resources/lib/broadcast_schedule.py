@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 
 API_URL = "https://tvevents.org/api/v1/matches?sport=soccer&limit=250"
-CACHE_TTL_SECONDS = 60
+CACHE_TTL_SECONDS = 180
 STALE_CACHE_TTL_SECONDS = 900
 # Keep a just-started announcement briefly while the broadcaster activates its feed.
 PRE_KICKOFF_CHECK_SECONDS = 900

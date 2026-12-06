@@ -25,7 +25,9 @@ def load_fixture_schedule(
 
     collection = source_registry.collect(
         "fixture",
-        team_filter=team_filter,
+        # Fetch the complete provider snapshot. Filtering belongs below so
+        # different team searches can reuse the same cache entry.
+        team_filter="",
         timeout=10,
         cache_dir=cache_dir,
     )

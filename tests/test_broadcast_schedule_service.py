@@ -46,7 +46,7 @@ class BroadcastScheduleServiceTests(unittest.TestCase):
             {
                 "cache_path": os.path.join(cache_dir, "spanish_broadcasts.json"),
                 "timeout": 12,
-                "team_filter": "Home",
+                "team_filter": "",
                 "include_all_channels": True,
             },
         )])

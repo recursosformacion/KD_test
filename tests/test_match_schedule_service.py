@@ -31,12 +31,12 @@ class MatchScheduleServiceTests(unittest.TestCase):
             cache_dir="/tmp/cache",
         )
 
-        self.assertEqual([row["id"] for row in matches], ["1", "2"])
+        self.assertEqual([row["id"] for row in matches], ["1"])
         self.assertIsNone(selected)
         self.assertEqual(registry.calls, [(
             "fixture",
             {
-                "team_filter": "FC Barcelona",
+                "team_filter": "",
                 "timeout": 10,
                 "cache_dir": "/tmp/cache",
             },
