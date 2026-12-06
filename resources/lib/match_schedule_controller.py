@@ -113,5 +113,5 @@ def show_source_diagnostics():
             ))
             if row.get("error"):
                 lines.append("  Error: {}".format(row["error"][:180]))
-        message = "\\n".join(lines)
+        message = "\n".join(lines)
     xbmcgui.Dialog().textviewer("Diagnóstico de fuentes", message)
