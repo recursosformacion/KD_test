@@ -2,7 +2,7 @@
 """Render match details and their associated candidate sources."""
 
 def configure(namespace):
-    globals().update(namespace)
+    globals().update({key: value for key, value in namespace.items() if not key.startswith('__')})
 
 
 def render_match_detail(matches, selected_match, match_id, team_only, today_only,
