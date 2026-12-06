@@ -105,6 +105,10 @@ class EventSourceRegistryTests(unittest.TestCase):
                 "id": "broadcast-1",
                 "channels": ["Channel"],
             }],
+            independent_broadcast_fetcher=lambda **kwargs: calls.append(("independent", kwargs)) or [{
+                "id": "independent-1",
+                "channels": ["Independent Channel"],
+            }],
         )
 
         fixtures = registry.collect("fixture", timeout=7)
@@ -118,6 +122,7 @@ class EventSourceRegistryTests(unittest.TestCase):
         self.assertEqual(calls, [
             ("fixture", {"timeout": 7}),
             ("broadcast", {"timeout": 9}),
+            ("independent", {"timeout": 9}),
         ])
 
     def test_diagnostics_logger_formats_each_provider(self):
