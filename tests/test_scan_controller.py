@@ -117,7 +117,7 @@ class ScanControllerTests(unittest.TestCase):
             telegram_error_type=FakeTelegramError,
         )
         self.assertEqual(created, [True])
-        self.assertEqual(self.messages[0][0], "M3U lista: 1 en TDT.")
+        self.assertEqual(self.messages[0][0], "1 canal TV.")
 
     def test_scan_receives_progress_and_cancellation_callbacks(self):
         result = self.run_scan({"national": ["one"]})
