@@ -88,8 +88,12 @@ def _export_scan_results(
             item for item in all_futbol_candidates
             if item.get("availability") in ("hls", "direct_stream")
         ]
-        log("Fútbol: {} emisiones verificadas disponibles en el catálogo interno ({} no reproducibles); no se exportan a M3U.".format(
-            len(saved_futbol),
+        futbol_checked_this_scan = sum(
+            1 for entry in accepted if entry.get("group") == "FUTBOL"
+        )
+        log("Fútbol: {} emisiones reproducibles conservadas en el catálogo; {} enlaces de Fútbol comprobados en esta pasada; {} candidatas no reproducibles.".format(
+            len(saved_futbol) + len(legacy_futbol),
+            futbol_checked_this_scan,
             len(all_futbol_candidates) - len(saved_futbol)))
         futbol_entries = [{
             "url": item["url"],
@@ -181,6 +185,7 @@ def _export_scan_results(
             "radios": radios,
             "accepted": accepted,
             "futbol": futbol_entries,
+            "futbol_checked_this_scan": futbol_checked_this_scan,
             "messages_read": len(messages) if channels else 0,
             "sources_scanned": len(channels),
             "links_found": len(urls) if channels else 0,
