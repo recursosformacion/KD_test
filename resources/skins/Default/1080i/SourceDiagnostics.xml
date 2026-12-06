@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <window type="dialog" id="12053">
-    <defaultcontrol>11</defaultcontrol>
+    <defaultcontrol>2</defaultcontrol>
     <coordinates>
         <system>1</system>
         <origin x="0" y="0">0</origin>
@@ -46,7 +46,7 @@
             <posx>105</posx>
             <posy>145</posy>
             <width>1710</width>
-            <height>820</height>
+            <height>800</height>
             <font>font13</font>
             <textcolor>FFFFFFFF</textcolor>
             <shadowcolor>90000000</shadowcolor>
@@ -58,9 +58,9 @@
         <control type="button" id="2">
             <description>Close</description>
             <posx>1550</posx>
-            <posy>970</posy>
+            <posy>960</posy>
             <width>250</width>
-            <height>48</height>
+            <height>55</height>
             <label>Cerrar</label>
             <font>font14</font>
         </control>
