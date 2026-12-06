@@ -126,7 +126,7 @@ class ScanControllerTests(unittest.TestCase):
         self.assertTrue(kwargs["interactive"])
         self.assertEqual(self.progress.updates, [(37, "Leyendo fuentes")])
         self.assertEqual(self.progress.created, [
-            ("MatchFinder", "Buscando y verificando Fútbol…")
+            ("MatchFinder", "Revisando canales de Telegram y comprobando enlaces…")
         ])
         self.assertFalse(kwargs["is_canceled"]())
         self.assertEqual(result, {"national": ["one"]})
