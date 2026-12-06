@@ -109,7 +109,9 @@ class MatchScheduleUiTests(unittest.TestCase):
         item = self.plugin.items[0][2]
         self.assertEqual(item.label2, "")
         self.assertNotIn(self.source["url"], item.info["plot"])
-        self.assertEqual(item.context, [])
+        self.assertEqual(
+            [entry[0] for entry in item.context], ["Comprobar calidad"]
+        )
 
     def test_url_shown_only_when_enabled_and_explicitly_authorized(self):
         authorized = dict(self.source, legal_status="authorized")
@@ -121,9 +123,11 @@ class MatchScheduleUiTests(unittest.TestCase):
         item = self.plugin.items[0][2]
         self.assertEqual(item.label2, authorized["url"])
         self.assertIn(authorized["url"], item.info["plot"])
-        self.assertEqual(len(item.context), 1)
+        labels = [entry[0] for entry in item.context]
+        self.assertIn("Mostrar dirección de vídeo", labels)
+        self.assertIn("Comprobar calidad", labels)
 
-    def test_unmatched_source_list_renders_without_name_error(self):
+    def test_unmatched_direct_candidate_is_playable_and_shows_url(self):
         add_unmatched_source_items(
             [self.source],
             xbmcgui=FakeGui, xbmcplugin=self.plugin, handle=7,
@@ -132,17 +136,42 @@ class MatchScheduleUiTests(unittest.TestCase):
         handle, target, item, is_folder = self.plugin.items[0]
         self.assertEqual(handle, 7)
         self.assertFalse(is_folder)
-        self.assertNotIn(self.source["url"], item.info["plot"])
+        self.assertIn("play_candidate", target)
+        self.assertEqual(item.label2, self.source["url"])
+        self.assertIn(self.source["url"], item.info["plot"])
+        self.assertEqual(item.properties.get("IsPlayable"), "true")
 
-    def test_pending_event_never_displays_candidate_url(self):
+    def test_pending_direct_candidate_is_playable_and_shows_url(self):
+        source = dict(self.source, url_kind="direct_candidate")
         add_unverified_source_items(
-            [(self.match, [self.source])],
+            [(self.match, [source])],
             xbmcgui=FakeGui, xbmcplugin=self.plugin, handle=7,
             action_url=fake_action_url,
         )
-        item = self.plugin.items[0][2]
-        self.assertNotIn(self.source["url"], item.info["plot"])
-        self.assertNotIn(self.source["url"], item.label)
+        handle, target, item, is_folder = self.plugin.items[0]
+        self.assertIn("play_candidate", target)
+        self.assertEqual(item.label2, source["url"])
+        self.assertIn(source["url"], item.info["plot"])
+        self.assertIn("NotV", item.label)
+        self.assertEqual(item.properties.get("IsPlayable"), "true")
+        self.assertTrue(any("Mostrar URL publicada" in entry[0]
+                            for entry in item.context))
+        self.assertFalse(is_folder)
+
+    def test_pending_player_page_opens_external_browser(self):
+        source = dict(
+            self.source, url="https://example.invalid/player", url_kind="player_page"
+        )
+        add_unverified_source_items(
+            [(self.match, [source])],
+            xbmcgui=FakeGui, xbmcplugin=self.plugin, handle=7,
+            action_url=fake_action_url,
+        )
+        handle, target, item, is_folder = self.plugin.items[0]
+        self.assertIn("open_external_candidate", target)
+        self.assertIn("NotV · Web", item.label)
+        self.assertEqual(item.label2, source["url"])
+        self.assertFalse(is_folder)
 
 
     def test_scheduled_broadcast_renders_official_page_as_platform_not_media(self):
@@ -236,6 +265,82 @@ class MatchScheduleUiTests(unittest.TestCase):
         self.assertFalse(result)
         self.assertIn("Local - Visitante", dialog.args[1])
         self.assertIn("Hora por confirmar", dialog.args[1])
+
+    def test_linear_web_page_opens_external_browser(self):
+        from resources.lib.match_schedule_ui import add_linear_source_items
+
+        source = {
+            "source_channel": "iptv-org · Digi Sport 3",
+            "url": "https://example.invalid/proxy5.php?src=abc",
+            "legal_status": "unknown",
+        }
+        add_linear_source_items(
+            [(self.match, [source])],
+            xbmcgui=FakeGui, xbmcplugin=self.plugin, handle=7,
+            action_url=fake_action_url, show_source_urls=True,
+        )
+        handle, target, item, is_folder = self.plugin.items[0]
+        self.assertIn("open_external_candidate", target)
+        self.assertIn("TV · Web", item.label)
+        self.assertEqual(item.label2, source["url"])
+        self.assertFalse(is_folder)
+
+    def test_linear_hls_candidate_is_playable(self):
+        from resources.lib.match_schedule_ui import add_linear_source_items
+
+        source = {
+            "source_channel": "iptv-org · Arena Sport 1",
+            "url": "http://example.invalid/live/playlist.m3u8",
+            "legal_status": "unknown",
+            "http_headers": {"User-Agent": "TestAgent"},
+        }
+        add_linear_source_items(
+            [(self.match, [source])],
+            xbmcgui=FakeGui, xbmcplugin=self.plugin, handle=7,
+            action_url=fake_action_url, show_source_urls=True,
+        )
+        handle, target, item, is_folder = self.plugin.items[0]
+        self.assertIn("play_candidate", target)
+        self.assertEqual(item.properties.get("IsPlayable"), "true")
+        self.assertFalse(is_folder)
+
+    def test_daddylive_scheduled_row_offers_unverified_published_url(self):
+        from resources.lib.match_schedule_ui import add_scheduled_broadcast_items
+
+        url = "https://example.invalid/daddylive-stream.m3u8"
+        row = {
+            "provider_id": "daddylive_schedule",
+            "home_team": "FC Barcelona",
+            "away_team": "Girona",
+            "kickoff_local": "20:00",
+            "schedule_state": "scheduled",
+            "channels": ["VAMOS ES"],
+            "url": url,
+            "url_kind": "direct_candidate",
+            "http_headers": {"Referer": "https://example.invalid/"},
+        }
+        count = add_scheduled_broadcast_items(
+            [row],
+            xbmcgui=FakeGui,
+            xbmcplugin=self.plugin,
+            handle=7,
+            action_url=fake_action_url,
+            official_broadcaster_page=lambda _name: None,
+            is_spanish_channel=lambda _name: False,
+        )
+
+        self.assertEqual(count, 1)
+        handle, target, item, is_folder = self.plugin.items[0]
+        self.assertEqual(handle, 7)
+        self.assertIn("play_candidate", target)
+        self.assertEqual(item.properties.get("IsPlayable"), "true")
+        self.assertEqual(item.label2, url)
+        self.assertIn(url, item.info["plot"])
+        self.assertIn("NotV", item.label)
+        self.assertTrue(
+            any("Mostrar URL publicada" in entry[0] for entry in item.context)
+        )
+        self.assertFalse(is_folder)
 
 
 if __name__ == "__main__":

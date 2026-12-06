@@ -91,6 +91,65 @@ class BroadcastScheduleServiceTests(unittest.TestCase):
 
         self.assertEqual([row["id"] for row in visible], ["2"])
 
+    def test_missing_kickoff_is_borrowed_from_matching_fixture(self):
+        rows = [{
+            "id": "daddylive-1",
+            "home_team": "FC Barcelona",
+            "away_team": "Celta Vigo",
+            "channels": ["DaddyLive"],
+            "state": "prematch",
+            "time_unknown": True,
+            "observed_at": "2026-12-06T09:00:00+00:00",
+        }]
+        fixtures = [{
+            "home_team": "Barcelona",
+            "away_team": "Celta Vigo",
+            "kickoff_utc": "2026-12-06T20:00:00Z",
+            "kickoff_local": "06/12 21:00",
+            "sort_key": 100.0,
+            "league": "LaLiga",
+        }]
+        registry = FakeRegistry(rows)
+
+        with tempfile.TemporaryDirectory() as cache_dir:
+            with patch(
+                "resources.lib.broadcast_schedule.retain_future_broadcasts",
+                return_value=[],
+            ):
+                broadcasts, _scheduled = load_broadcast_schedule(
+                    registry,
+                    cache_dir=cache_dir,
+                    fixtures=fixtures,
+                )
+
+        self.assertEqual(broadcasts[0]["kickoff_utc"], "2026-12-06T20:00:00Z")
+        self.assertEqual(broadcasts[0]["kickoff_local"], "06/12 21:00")
+        self.assertEqual(broadcasts[0]["league"], "LaLiga")
+
+    def test_time_unknown_row_matches_selected_fixture_by_teams(self):
+        from resources.lib.broadcast_schedule_service import filter_visible_scheduled_broadcasts
+
+        metadata_row = {
+            "id": "daddylive-1",
+            "home_team": "Barcelona",
+            "away_team": "Celta Vigo",
+            "kickoff_utc": "",
+            "schedule_state": "scheduled",
+            "time_unknown": True,
+        }
+        regular_row = dict(metadata_row, id="tv-1", time_unknown=False)
+        selected = {
+            "home_team": "Barcelona",
+            "away_team": "Celta Vigo",
+            "kickoff_utc": "2026-12-06T20:00:00Z",
+        }
+
+        visible = filter_visible_scheduled_broadcasts(
+            [metadata_row, regular_row], selected_match=selected,
+        )
+
+        self.assertEqual([row["id"] for row in visible], ["daddylive-1"])
+
 
 if __name__ == "__main__":
     unittest.main()

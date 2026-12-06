@@ -80,6 +80,59 @@ def add_scheduled_broadcast_items(
             " · anuncio de DaddyLive (independiente; derechos no verificados)"
             if provider_id == "daddylive_schedule" else ""
         )
+        event_url = (
+            str(row.get("url") or "").strip()
+            if provider_id == "daddylive_schedule" else ""
+        )
+        if event_url:
+            channel_name = (row.get("channels") or ["DaddyLive"])[0]
+            headers = row.get("http_headers") or {}
+            item = xbmcgui.ListItem(
+                label="{} · {} · {} - {} · {} · NotV".format(
+                    state_label, when, home, away, channel_name
+                ),
+                label2=event_url,
+            )
+            item.setInfo("video", {
+                "title": "{} — {}".format(home + " - " + away, channel_name),
+                "plot": (
+                    "Enlace publicado por DaddyLive en un espejo público.\n"
+                    "Partido: {} - {}\nFecha: {}\nCanal indicado: {}\n\n"
+                    "No verificado: no se garantiza disponibilidad, calidad ni "
+                    "derechos. Se reproduce como candidata independiente.\nURL:\n{}"
+                ).format(home, away, when, channel_name, event_url),
+                "mediatype": "video",
+            })
+            item.setProperty("IsPlayable", "true")
+            item.addContextMenuItems([
+                (
+                    "Mostrar URL publicada",
+                    "RunPlugin({})".format(action_url(
+                        "show_candidate_url", url=event_url, title=channel_name,
+                    )),
+                ),
+                (
+                    "Comprobar calidad",
+                    "RunPlugin({})".format(action_url(
+                        "quality_check", url=event_url, title=channel_name,
+                        ref=headers.get("Referer", ""),
+                        ua=headers.get("User-Agent", ""),
+                    )),
+                ),
+            ])
+            target = action_url(
+                "play_candidate",
+                url=event_url,
+                title="{} - {}".format(home, away),
+                source="DaddyLive",
+                legal="unknown",
+                kind=row.get("url_kind") or "direct_candidate",
+                referer=headers.get("Referer", ""),
+                ua=headers.get("User-Agent", ""),
+            )
+            xbmcplugin.addDirectoryItem(handle, target, item, isFolder=False)
+            count += 1
+            continue
         channel_entries = []
         seen_channels = set()
         for announced_channel in row.get("channels") or []:

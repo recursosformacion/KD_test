@@ -12,7 +12,7 @@ def _normalise_words(value):
 
 def _team_match_terms(team_name):
     words = _normalise_words(team_name)
-    words.difference_update(("fc", "cf", "ac", "club"))
+    words.difference_update(("fc", "cf", "ac", "club", "sc"))
     if "barcelona" in words:
         words.discard("barca")
     elif words == {"barca"}:
@@ -26,7 +26,7 @@ def _team_match_terms(team_name):
 
 def _canonical_team_filter_tokens(value):
     words = _normalise_words(value)
-    words.difference_update(("fc", "cf", "ac", "club"))
+    words.difference_update(("fc", "cf", "ac", "club", "sc"))
     if "barcelona" in words:
         words.discard("barca")
     elif words == {"barca"}:
@@ -44,7 +44,7 @@ def team_name_matches_filter(team_name, team_filter):
 def _team_identity_matches(team_name, haystack):
     """Match full team identities, including explicit aliases used by fixture feeds."""
     words = _normalise_words(team_name)
-    words.difference_update(("fc", "cf", "ac", "club", "the", "de", "del", "and"))
+    words.difference_update(("fc", "cf", "ac", "club", "sc", "the", "de", "del", "and"))
 
     if not words:
         return False
@@ -71,6 +71,7 @@ def _team_identity_matches(team_name, haystack):
         ({"bayer", "04", "leverkusen"}, {"bayer", "leverkusen"}, {"leverkusen"}),
         ({"queens", "park", "rangers"}, {"qpr"}),
         ({"rayo", "vallecano"}, {"rayo"}),
+        ({"columbus", "crew"}, {"crew"}),
     )
     for variants in aliases:
         if words in variants:
@@ -237,6 +238,70 @@ def candidates_without_event_match(candidates, matches):
         row for row in rows
         if not any(matching_unverified_candidates(match, [row]) for match in fixtures)
     ]
+
+
+_COMPETITION_ALIASES = (
+    (("laliga", "la liga"), ("laliga", "la liga")),
+    (("liga mx",), ("liga mx",)),
+    (("premier league", "epl"), ("premier league",)),
+    (("champions league",), ("champions league",)),
+    (("europa league",), ("europa league",)),
+    (("conference league",), ("conference league",)),
+    (("serie a",), ("serie a",)),
+    (("bundesliga",), ("bundesliga",)),
+    (("ligue 1",), ("ligue 1",)),
+    (("eredivisie",), ("eredivisie",)),
+    (("primeira liga",), ("primeira liga",)),
+    (("mls", "major league soccer"), ("major league soccer",)),
+    (("copa del rey",), ("copa del rey",)),
+    (("libertadores",), ("libertadores",)),
+    (("sudamericana",), ("sudamericana",)),
+    (("saudi pro league",), ("saudi",)),
+    (("super lig",), ("super lig",)),
+)
+
+
+def _normalise_text(value):
+    text = unicodedata.normalize("NFKD", str(value or ""))
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return re.sub(r"[^a-z0-9]+", " ", text.casefold()).strip()
+
+
+def competition_matches_event(candidate, match):
+    """Associate a generic competition feed with a fixture from the same league.
+
+    Generic feeds such as "Laliga" do not name the teams. They are offered only
+    when the feed title and the fixture league share an explicit competition
+    alias, and the UI labels them as potentially showing another match.
+    """
+    title = _normalise_text(candidate.get("title"))
+    league = _normalise_text("{} {}".format(
+        match.get("league") or "", match.get("name") or "",
+    ))
+    if not title or not league:
+        return False
+    for feed_aliases, league_aliases in _COMPETITION_ALIASES:
+        if (any(alias in title for alias in feed_aliases)
+                and any(alias in league for alias in league_aliases)):
+            return True
+    return False
+
+
+def matching_competition_candidates(match, candidates):
+    """Return generic competition feeds that plausibly cover this fixture."""
+    seen = set()
+    result = []
+    for candidate in candidates or []:
+        if candidate.get("match_kind") != "competition":
+            continue
+        url = str(candidate.get("url") or "").strip()
+        if not url or url.casefold() in seen:
+            continue
+        if not competition_matches_event(candidate, match):
+            continue
+        seen.add(url.casefold())
+        result.append(candidate)
+    return result
 
 
 def broadcast_matches_event(broadcast, match):

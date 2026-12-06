@@ -3,6 +3,7 @@ import unittest
 
 from resources.lib.sports_channel_catalog import (
     channel_names_match,
+    is_direct_media_candidate_url,
     parse_sports_playlist,
     is_official_broadcaster_url,
     is_http_media_candidate_url,
@@ -34,6 +35,11 @@ plugin://plugin.video.example/play
         self.assertTrue(channel_names_match("M+ LaLiga (Esp)", "M+ LaLiga (1080p)"))
         self.assertTrue(channel_names_match("3Cat Esport3", "Esport3 720p"))
         self.assertTrue(channel_names_match("Eurosport 1 (Esp)", "Eurosport 1 Spain (576p)"))
+        self.assertTrue(channel_names_match("Spiler 2 (Hun)", "Spiler 2 (576p)"))
+        self.assertTrue(channel_names_match("Prima Sport 2 (Rou)", "Prima Sport 2 (576p)"))
+        self.assertTrue(channel_names_match("M+ LaLiga (Esp)", "M+ LaLiga TV"))
+        self.assertFalse(channel_names_match("DAZN 1 (Ger)", "DAZN 2 Germany"))
+        self.assertFalse(channel_names_match("LaLiga TV Bar (Esp)", "LaLiga TV UK"))
         self.assertFalse(channel_names_match("Sky Sports", "Sky Sports News"))
         self.assertFalse(channel_names_match("Sport", "Sport TV"))
 
@@ -49,6 +55,12 @@ plugin://plugin.video.example/play
         self.assertFalse(is_http_media_candidate_url("plugin://plugin.video.example/play"))
         self.assertFalse(is_http_media_candidate_url("file:///etc/passwd"))
         self.assertFalse(is_http_media_candidate_url("https://user:pass@example.com/live.m3u8"))
+
+    def test_direct_media_filter_excludes_web_player_pages(self):
+        self.assertTrue(is_direct_media_candidate_url("https://cdn.example/live.m3u8"))
+        self.assertTrue(is_direct_media_candidate_url("https://cdn.example/live.mpd"))
+        self.assertFalse(is_direct_media_candidate_url("https://example.invalid/proxy5.php?src=x"))
+        self.assertFalse(is_direct_media_candidate_url("https://example.invalid/watch"))
 
     def test_legacy_official_name_is_only_a_transport_compatibility_alias(self):
         self.assertTrue(is_official_broadcaster_url("https://unrelated.example/live.m3u8"))

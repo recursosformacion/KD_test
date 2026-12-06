@@ -35,6 +35,32 @@ class SourceCircuitBreakerTests(unittest.TestCase):
         )), "http_error")
         self.assertEqual(classify_source_error(ValueError("invalid JSON")), "parse_error")
 
+    def test_rate_limit_opens_cooldown_and_respects_retry_after(self):
+        error = HTTPError(
+            "https://example.invalid/api", 429, "Too Many Requests",
+            {"Retry-After": "120"}, None,
+        )
+        self.assertEqual(classify_source_error(error), "rate_limited")
+
+        def limited(**kwargs):
+            raise error
+
+        value, diagnostic = self.breaker.run(
+            "limited_feed", limited,
+            source_url="https://example.invalid/api",
+        )
+        self.assertIsNone(value)
+        self.assertEqual(diagnostic["status"], "rate_limited")
+        self.assertEqual(diagnostic["cooldown_remaining"], 120)
+        self.assertEqual(diagnostic["cooldown_scope"], "host")
+
+        value, second = self.breaker.run(
+            "limited_feed", lambda **kwargs: [{"id": "unexpected"}],
+            source_url="https://example.invalid/api",
+        )
+        self.assertIsNone(value)
+        self.assertEqual(second["status"], "cooldown")
+
     def test_dns_failure_persists_and_suppresses_repeated_fetches(self):
         calls = []
 

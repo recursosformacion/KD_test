@@ -118,6 +118,7 @@ play_stream_candidate = _delegate(_addon_playback, "play_stream_candidate")
 _open_url_in_browser = _delegate(_addon_playback, "_open_url_in_browser")
 open_external_candidate = _delegate(_addon_playback, "open_external_candidate")
 show_candidate_url = _delegate(_addon_playback, "show_candidate_url")
+show_stream_quality = _delegate(_addon_playback, "show_stream_quality")
 
 toggle_favorite = _delegate(_addon_catalog_ui, "toggle_favorite")
 change_category_dialog = _delegate(_addon_catalog_ui, "change_category_dialog")
@@ -182,6 +183,7 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
 
 show_match_schedule = _delegate(_match_schedule_controller, "show_match_schedule")
 show_source_diagnostics = _delegate(_match_schedule_controller, "show_source_diagnostics")
+show_daddylive_events = _delegate(_match_schedule_controller, "show_daddylive_events")
 def run():
     global ADDON, HANDLE
     ADDON = xbmcaddon.Addon()

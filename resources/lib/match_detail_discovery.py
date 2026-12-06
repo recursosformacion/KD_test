@@ -10,13 +10,16 @@ def load_match_detail_candidates(source_registry, matches, config, team_filter, 
     from resources.lib.match_schedule import (
         broadcast_matches_event,
         broadcast_stream_matches_event,
+        matching_competition_candidates,
         matching_stream_candidates,
         matching_unverified_candidates,
     )
     from resources.lib.quality_checker import check_stream
     from resources.lib.sports_channel_catalog import (
         channel_names_match,
+        channel_region_mismatch,
         fetch_sports_channels,
+        is_direct_media_candidate_url,
         is_http_media_candidate_url,
     )
     from resources.lib.third_party_m3u import fetch_event_candidates
@@ -110,9 +113,9 @@ def load_match_detail_candidates(source_registry, matches, config, team_filter, 
             matches_for_channel = [
                 row for row in sports_channels
                 if channel_names_match(announced_channel, row.get("name"))
-                and is_http_media_candidate_url(row.get("url"))
+                and is_direct_media_candidate_url(row.get("url"))
             ]
-            for channel in matches_for_channel[:3]:
+            for channel in matches_for_channel[:6]:
                 url = str(channel.get("url") or "").strip()
                 if not url or url.casefold() in checked_urls:
                     continue
@@ -132,6 +135,9 @@ def load_match_detail_candidates(source_registry, matches, config, team_filter, 
                     "http_headers": channel.get("http_headers") or {},
                     "source_kind": "linear_channel",
                     "event_id": str(match.get("id") or ""),
+                    "region_mismatch": channel_region_mismatch(
+                        announced_channel, channel.get("name")
+                    ),
                 })
     
     # Reuse previously verified discoveries without probing them again on
@@ -240,12 +246,30 @@ def load_match_detail_candidates(source_registry, matches, config, team_filter, 
     except Exception as exc:
         log("No se pudo consultar WatchFooty: {}".format(exc), xbmc.LOGWARNING)
     
+    from resources.lib.source_health import source_preference
+
+    health_path = os.path.join(
+        os.path.dirname(config["channel_db_path"]), "source_health.json"
+    )
+    linear_candidates.sort(
+        key=lambda row: source_preference(health_path, row.get("url"))
+    )
     for match in matches:
         sources = matching_stream_candidates(match, candidates)
         if sources:
             grouped.append((match, sources))
         unverified = matching_unverified_candidates(match, pending_candidates)
+        generic = matching_competition_candidates(match, pending_candidates)
+        if generic:
+            seen_urls = {str(item.get("url") or "").casefold() for item in unverified}
+            unverified.extend(
+                item for item in generic
+                if str(item.get("url") or "").casefold() not in seen_urls
+            )
         if unverified:
+            unverified.sort(
+                key=lambda row: source_preference(health_path, row.get("url"))
+            )
             unverified_grouped.append((match, unverified))
     return {
         "grouped": grouped,

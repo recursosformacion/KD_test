@@ -13,6 +13,8 @@ from resources.lib.match_schedule_matching import (
     broadcast_matches_event,
     broadcast_stream_matches_event,
     candidates_without_event_match,
+    competition_matches_event,
+    matching_competition_candidates,
     matching_stream_candidates,
     matching_unverified_candidates,
     source_matches_event,

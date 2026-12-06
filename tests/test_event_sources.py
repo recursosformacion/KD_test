@@ -25,6 +25,9 @@ class EventSourceRegistryTests(unittest.TestCase):
             "away_team": "Away FC",
             "kickoff_utc": "2026-12-05T20:00:00Z",
             "channels": ["Channel One", " channel one ", "Channel Two"],
+            "url": "https://example.invalid/stream",
+            "url_kind": "direct_candidate",
+            "http_headers": {"Referer": "https://example.invalid/"},
             "match_url": "https://example.invalid/event",
             "rights_status": "blocked",
         }])
@@ -44,6 +47,14 @@ class EventSourceRegistryTests(unittest.TestCase):
         self.assertEqual(
             broadcasts.records[0]["channels"],
             ["Channel One", "Channel Two"],
+        )
+        self.assertEqual(
+            broadcasts.records[0]["url"], "https://example.invalid/stream"
+        )
+        self.assertEqual(broadcasts.records[0]["url_kind"], "direct_candidate")
+        self.assertEqual(
+            broadcasts.records[0]["http_headers"],
+            {"Referer": "https://example.invalid/"},
         )
         self.assertNotIn("match_url", broadcasts.records[0])
         self.assertNotIn("rights_status", broadcasts.records[0])

@@ -17,6 +17,9 @@ STALE_CACHE_TTL_SECONDS = 900
 # Keep a just-started announcement briefly while the broadcaster activates its feed.
 PRE_KICKOFF_CHECK_SECONDS = 900
 POST_KICKOFF_GRACE_SECONDS = 600
+# Metadata-only announcements (no published kickoff time) are pruned after a day
+# so they cannot accumulate forever in the scheduled-broadcast cache.
+METADATA_ONLY_TTL_SECONDS = 24 * 60 * 60
 
 
 def _normalise(value):
@@ -243,6 +246,20 @@ def retain_future_broadcasts(current, cache_path=None, now=None, grace_seconds=P
         except (TypeError, ValueError):
             kickoff = None
         if kickoff is None:
+            if not row.get("time_unknown"):
+                continue
+            try:
+                observed = _parse_utc(row.get("observed_at"))
+            except (TypeError, ValueError):
+                observed = None
+            if (
+                observed is None
+                or (now_utc - observed).total_seconds() > METADATA_ONLY_TTL_SECONDS
+            ):
+                continue
+            item = dict(row)
+            item["schedule_state"] = "scheduled"
+            active.append(item)
             continue
         seconds_from_kickoff = (now_utc - kickoff).total_seconds()
         if seconds_from_kickoff <= grace_seconds:
@@ -255,7 +272,14 @@ def retain_future_broadcasts(current, cache_path=None, now=None, grace_seconds=P
                 item["schedule_state"] = "awaiting_stream"
             active.append(item)
 
-    active.sort(key=lambda row: _parse_utc(row.get("kickoff_utc")) or now_utc)
+    def schedule_order(row):
+        try:
+            kickoff = _parse_utc(row.get("kickoff_utc"))
+        except (TypeError, ValueError):
+            kickoff = None
+        return (0 if kickoff else 1, kickoff or now_utc)
+
+    active.sort(key=schedule_order)
     if cache_path:
         directory = os.path.dirname(cache_path)
         if directory and not os.path.isdir(directory):

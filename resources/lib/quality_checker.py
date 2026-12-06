@@ -142,6 +142,8 @@ def _classify_error(exc, url):
     if isinstance(exc, UnsafeTarget):
         return "invalid_html"
     if isinstance(exc, HTTPError):
+        if exc.code == 429:
+            return "rate_limited"
         if exc.code in (400, 404, 410):
             return "web_platform" if is_web_platform_url(url) else "invalid_html"
         return "unavailable"
@@ -153,7 +155,8 @@ def check_stream(url, timeout=10, headers=None):
       - 'hls': valid HLS manifest
       - 'direct_stream': direct playable media stream
       - 'web_platform': official web platform without direct stream
-      - 'unavailable': temporarily unreachable / server error / rate-limited
+      - 'rate_limited': the server answered HTTP 429
+      - 'unavailable': temporarily unreachable / server error
       - 'invalid_html': invalid URL, unsafe target, or HTML page
     """
     started = time.monotonic()
@@ -200,7 +203,16 @@ def check_stream(url, timeout=10, headers=None):
             except Exception:
                 pass
         result["availability"] = _classify_error(exc, url)
-        result["error"] = str(exc)
+        if isinstance(exc, HTTPError) and exc.code == 429:
+            result["error"] = "Demasiadas peticiones (HTTP 429). El servidor pide esperar."
+            try:
+                retry_after = (exc.headers or {}).get("Retry-After", "")
+            except AttributeError:
+                retry_after = ""
+            if retry_after:
+                result["error"] += " Reintenta en {} s.".format(retry_after)
+        else:
+            result["error"] = str(exc)
         return result
 
     result["url"] = final_url

@@ -166,5 +166,28 @@ class BroadcastScheduleTests(unittest.TestCase):
             self.assertEqual(result[0]["schedule_state"], "scheduled")
             self.assertNotIn("url", result[0])
 
+    def test_time_unknown_announcement_is_retained_without_kickoff(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = os.path.join(directory, "scheduled.json")
+            now = datetime(2026, 12, 6, 10, 0, tzinfo=timezone.utc)
+            fresh = {
+                "id": "meta-1",
+                "home_team": "Barcelona",
+                "away_team": "Celta Vigo",
+                "channels": ["DaddyLive"],
+                "state": "prematch",
+                "time_unknown": True,
+                "observed_at": "2026-12-06T09:00:00+00:00",
+            }
+            expired = dict(
+                fresh, id="meta-old", observed_at="2026-12-04T09:00:00+00:00"
+            )
+            result = broadcasts.retain_future_broadcasts(
+                [fresh, expired], cache_path, now
+            )
+
+        self.assertEqual([row["id"] for row in result], ["meta-1"])
+        self.assertEqual(result[0]["schedule_state"], "scheduled")
+
 if __name__ == "__main__":
     unittest.main()

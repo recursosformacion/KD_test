@@ -35,6 +35,50 @@ def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy
         return
 
     config = load_config(ADDON)
+
+    def record_health(ok):
+        try:
+            import os
+            from resources.lib.source_health import record_source_result
+            db_path = config.get("channel_db_path")
+            if db_path:
+                record_source_result(
+                    os.path.join(os.path.dirname(db_path), "source_health.json"),
+                    url, ok,
+                )
+        except Exception:
+            pass
+
+    stream_headers = {}
+    if referer:
+        stream_headers["Referer"] = referer
+    if user_agent:
+        stream_headers["User-Agent"] = user_agent
+
+    # Fast pre-flight check: a dead host can otherwise keep Kodi blocked for
+    # ~50 seconds in CCurlFile::Stat. This caps the wait at 6 seconds and gives
+    # a readable notification instead of a frozen screen.
+    if not use_easyproxy:
+        try:
+            probe = check_stream(
+                url,
+                timeout=min(float(config.get("timeout", 10) or 10), 6.0),
+                headers=stream_headers,
+            )
+        except Exception as exc:
+            log("No se pudo comprobar la fuente antes de reproducir: {}".format(exc), xbmc.LOGWARNING)
+            probe = {"ok": True}
+        if not probe.get("ok"):
+            record_health(False)
+            reason = probe.get("error") or probe.get("availability") or "sin respuesta"
+            notify(
+                "La fuente no responde o no es un flujo válido: {}.".format(reason),
+                icon=xbmcgui.NOTIFICATION_WARNING,
+            )
+            xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+            return
+        record_health(True)
+
     playback_input = url
     if use_easyproxy:
         proxy_base = config.get("easyproxy_url", "").strip()
@@ -55,16 +99,9 @@ def play_stream_candidate(url, title="Partido", source_channel="", use_easyproxy
             xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
             return
 
-    stream_headers = {}
-    if referer:
-        stream_headers["Referer"] = referer
-    if user_agent:
-        stream_headers["User-Agent"] = user_agent
-
-    # For ordinary HTTP(S) candidates, let Kodi's own inputstream stack decide
-    # whether the URL is playable. A Python urllib probe is not equivalent to Kodi:
-    # it may lack provider-specific behavior, and rejecting here hides valid feeds.
-    # EasyProxy remains explicitly checked because it is a separate resolver service.
+    # The bounded probe above only rejects clearly unreachable/non-media sources.
+    # The original provider URL is still handed to Kodi unchanged so its own
+    # inputstream stack negotiates redirects, variants and transport.
     if use_easyproxy:
         try:
             result = check_resolved_stream(
@@ -133,3 +170,37 @@ def show_candidate_url(url, title="Fuente de vídeo"):
         notify("Esta fuente no tiene una dirección de vídeo.", icon=xbmcgui.NOTIFICATION_WARNING)
         return
     xbmcgui.Dialog().textviewer(title, url)
+
+
+def show_stream_quality(url, title="Fuente de vídeo", referer="", user_agent=""):
+    """Probe one candidate and show its availability, resolution and bitrate."""
+    from resources.lib.quality_checker import check_stream
+
+    if not url or not url.lower().startswith(("http://", "https://")):
+        notify("La fuente no tiene una dirección de vídeo válida.", icon=xbmcgui.NOTIFICATION_WARNING)
+        return
+    headers = {}
+    if referer:
+        headers["Referer"] = referer
+    if user_agent:
+        headers["User-Agent"] = user_agent
+    result = check_stream(url, timeout=6, headers=headers)
+    lines = []
+    if result.get("ok"):
+        lines.append("Estado: {}".format(result.get("availability") or "disponible"))
+        lines.append("Calidad declarada: {}".format(result.get("quality") or "no indicada"))
+        if result.get("height"):
+            lines.append("Resolución: {}p".format(result["height"]))
+        if result.get("bitrate_kbps"):
+            lines.append("Bitrate: {} kbps".format(result["bitrate_kbps"]))
+        lines.append("Latencia de comprobación: {} ms".format(result.get("latency_ms") or 0))
+    else:
+        lines.append("No disponible ahora mismo.")
+        lines.append("Estado: {}".format(result.get("availability") or "unavailable"))
+        lines.append("Motivo: {}".format(result.get("error") or "sin detalle"))
+    lines.append("")
+    lines.append("La calidad solo se puede leer si el HLS publica variantes con")
+    lines.append("RESOLUTION/BANDWIDTH. Un flujo lento puede deberse al origen.")
+    lines.append("")
+    lines.append("URL:\n{}".format(url))
+    xbmcgui.Dialog().textviewer("Calidad · {}".format(title), "\n".join(lines))

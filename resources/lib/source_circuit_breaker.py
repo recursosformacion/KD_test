@@ -16,13 +16,16 @@ DEFAULT_COOLDOWNS = {
     "timeout": 10 * 60,
     "http_error": 10 * 60,
     "parse_error": 30 * 60,
+    "rate_limited": 15 * 60,
 }
-_HOST_TRANSPORT_ERRORS = ("dns_error", "conn_reset", "timeout")
+_HOST_COOLDOWN_ERRORS = ("dns_error", "conn_reset", "timeout", "rate_limited")
 
 
 def classify_source_error(exc):
     """Map transport and response exceptions to stable diagnostic states."""
     if isinstance(exc, HTTPError):
+        if exc.code == 429:
+            return "rate_limited"
         return "http_error"
     if isinstance(exc, URLError):
         reason = exc.reason
@@ -52,6 +55,21 @@ def _source_host(source_url):
         return (urlsplit(str(source_url or "")).hostname or "").casefold()
     except ValueError:
         return ""
+
+
+def _retry_after_seconds(exc):
+    """Read an optional Retry-After header from a rate-limit response."""
+    if not isinstance(exc, HTTPError):
+        return 0
+    try:
+        raw = (exc.headers or {}).get("Retry-After", "")
+    except AttributeError:
+        return 0
+    try:
+        value = int(float(raw))
+    except (TypeError, ValueError):
+        return 0
+    return max(0, min(value, 3600))
 
 
 class SourceCircuitBreaker:
@@ -198,11 +216,15 @@ class SourceCircuitBreaker:
             error_type = classify_source_error(exc)
             failed_at = self.clock()
             cooldown = max(1, int(self.cooldowns.get(error_type, 600)))
+            if error_type == "rate_limited":
+                retry_after = _retry_after_seconds(exc)
+                if retry_after:
+                    cooldown = max(60, retry_after)
             with self._lock:
                 provider_state = self._record_failure(
                     source_id, error_type, exc, failed_at, cooldown
                 )
-                if host_key and error_type in _HOST_TRANSPORT_ERRORS:
+                if host_key and error_type in _HOST_COOLDOWN_ERRORS:
                     self._record_failure(
                         host_key, error_type, exc, failed_at, cooldown
                     )
@@ -216,7 +238,7 @@ class SourceCircuitBreaker:
                         "retry_at": 0,
                     })
                 self._save()
-                scope = "host" if host_key and error_type in _HOST_TRANSPORT_ERRORS else "provider"
+                scope = "host" if host_key and error_type in _HOST_COOLDOWN_ERRORS else "provider"
                 diagnostic = self._diagnostic(
                     source_id, provider_state, error_type, cooldown,
                     host=host, scope=scope,

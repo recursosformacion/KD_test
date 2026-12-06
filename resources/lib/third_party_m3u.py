@@ -130,6 +130,11 @@ def parse_daddylive_event_playlist(text):
                     "tvg_logo": attrs.get("tvg-logo", ""),
                     "http_headers": dict(pending_headers),
                     "url_kind": "direct_candidate",
+                    "match_kind": (
+                        "event"
+                        if re.search(r"\bvs\.?\b", event_title, re.IGNORECASE)
+                        else "competition"
+                    ),
                 })
         metadata = None
         title = ""

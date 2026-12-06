@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Common registry for football fixture and broadcaster-metadata providers.
 Providers are collected concurrently and identical requests are cached in memory.
-This layer carries event metadata only; it never handles playback URLs.
+Broadcast rows may carry the provider-published URL for the independent
+DaddyLive fallback; this layer never resolves or authorizes that URL.
 """
 import copy
 import json
@@ -22,7 +23,8 @@ _RECORD_FIELDS = {
     "broadcast": (
         "id", "league", "home_team", "away_team", "kickoff_utc",
         "kickoff_local", "sort_key", "state", "channels", "source",
-        "stale", "provider_status", "observed_at",
+        "stale", "provider_status", "time_unknown", "observed_at",
+        "url", "url_kind", "http_headers",
     ),
 }
 CACHE_TTL_SECONDS = {"fixture": 180, "broadcast": 180}
@@ -287,7 +289,10 @@ def log_source_diagnostics(collection, logger, info_level=None, warning_level=No
         level = (
             error_level if status in ("dns_error", "conn_reset")
             else warning_level
-            if status in ("timeout", "http_error", "parse_error", "cooldown")
+            if status in (
+                "timeout", "http_error", "parse_error", "cooldown",
+                "rate_limited",
+            )
             else info_level
         )
         if level is None:

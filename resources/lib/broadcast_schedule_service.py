@@ -2,11 +2,41 @@
 """Application service for scheduled broadcaster metadata."""
 
 
+def _fill_missing_kickoff(rows, fixtures):
+    """Borrow kickoff identity from an ESPN fixture for metadata-only rows.
+
+    The DaddyLive mirror publishes opponents and channels but no kickoff time.
+    Associating by both team names lets the existing schedule view show the
+    announcement at the correct fixture without inventing a time.
+    """
+    if not fixtures:
+        return list(rows or [])
+    from resources.lib.match_schedule import broadcast_matches_event
+
+    enriched = []
+    for row in rows or []:
+        item = dict(row)
+        if not item.get("kickoff_utc"):
+            fixture = next(
+                (candidate for candidate in fixtures
+                 if broadcast_matches_event(item, candidate)),
+                None,
+            )
+            if fixture:
+                item["kickoff_utc"] = fixture.get("kickoff_utc", "")
+                item["kickoff_local"] = fixture.get("kickoff_local", "")
+                item["sort_key"] = fixture.get("sort_key", 0)
+                item["league"] = item.get("league") or fixture.get("league", "")
+        enriched.append(item)
+    return enriched
+
+
 def load_broadcast_schedule(
     source_registry,
     cache_dir,
     timeout=10,
     team_filter="",
+    fixtures=None,
     logger=None,
     info_level=None,
     warning_level=None,
@@ -34,7 +64,7 @@ def load_broadcast_schedule(
         team_filter="",
         include_all_channels=True,
     )
-    all_broadcasts = collection.records
+    all_broadcasts = _fill_missing_kickoff(collection.records, fixtures)
     broadcasts = all_broadcasts
     if team_filter:
         broadcasts = [
@@ -65,6 +95,21 @@ def fixture_schedule_key(row):
     )
 
 
+def _same_fixture_teams(row, match):
+    if not match:
+        return False
+
+    def pair(item):
+        return (
+            str(item.get("home_team") or "").strip().casefold(),
+            str(item.get("away_team") or "").strip().casefold(),
+        )
+
+    row_teams = pair(row)
+    match_teams = pair(match)
+    return row_teams == match_teams or row_teams == match_teams[::-1]
+
+
 def filter_visible_scheduled_broadcasts(
     scheduled, playable_groups=(), unverified_groups=(), selected_match=None,
 ):
@@ -90,5 +135,9 @@ def filter_visible_scheduled_broadcasts(
         if row.get("schedule_state") in visible_states
         and fixture_schedule_key(row) not in playable_keys
         and fixture_schedule_key(row) not in unverified_keys
-        and (selected_key is None or fixture_schedule_key(row) == selected_key)
+        and (
+            selected_key is None
+            or fixture_schedule_key(row) == selected_key
+            or (row.get("time_unknown") and _same_fixture_teams(row, selected_match))
+        )
     ]

@@ -1,6 +1,37 @@
+import json
+import os
+import tempfile
 import unittest
+from unittest import mock
 
-from resources.lib.daddylive_schedule import parse_daddylive_schedule
+from resources.lib import daddylive_schedule
+from resources.lib.daddylive_schedule import (
+    parse_daddylive_mirror_playlist,
+    parse_daddylive_schedule,
+)
+
+MIRROR = """#EXTM3U
+#EXTINF:-1 tvg-id="abc" group-title="ALL SOCCER EVENTS",Spain - LaLiga : FC Barcelona vs Celta Vigo (#VAMOS ES)
+https://example.invalid/secret-provider-url.m3u8
+#EXTINF:-1 group-title="BASKETBALL",NBA : Lakers vs Celtics
+https://example.invalid/not-football.m3u8
+#EXTINF:-1 group-title="ENGLAND - CHAMPIONSHIP",England - Championship : Leeds United vs Ipswich Town
+https://example.invalid/secret-two.m3u8
+"""
+
+
+class FakeResponse:
+    def __init__(self, body):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self, size=-1):
+        return self.body[:size] if size is not None and size >= 0 else self.body
 
 
 class DaddyLiveScheduleTests(unittest.TestCase):
@@ -55,6 +86,52 @@ class DaddyLiveScheduleTests(unittest.TestCase):
         <div>12:30 ⚽ League : Home vs Away</div>
         """
         self.assertEqual(parse_daddylive_schedule(html), [])
+
+    def test_mirror_parser_keeps_metadata_and_published_urls(self):
+        rows = parse_daddylive_mirror_playlist(
+            MIRROR, observed_at="2026-12-06T08:00:00+00:00"
+        )
+        self.assertEqual([row["home_team"] for row in rows],
+                         ["FC Barcelona", "Leeds United"])
+        self.assertEqual(rows[0]["league"], "Spain - LaLiga")
+        self.assertEqual(rows[0]["away_team"], "Celta Vigo")
+        self.assertEqual(rows[0]["channels"], ["VAMOS ES"])
+        self.assertTrue(rows[0]["time_unknown"])
+        self.assertEqual(rows[0]["kickoff_utc"], "")
+        self.assertEqual(rows[0]["observed_at"], "2026-12-06T08:00:00+00:00")
+        self.assertEqual(
+            rows[0]["url"], "https://example.invalid/secret-provider-url.m3u8"
+        )
+        self.assertEqual(
+            rows[1]["url"], "https://example.invalid/secret-two.m3u8"
+        )
+        self.assertEqual(rows[0]["url_kind"], "direct_candidate")
+        self.assertEqual(rows[0]["http_headers"], {})
+        self.assertNotIn("not-football", json.dumps(rows))
+
+    def test_mirror_fallback_retains_published_urls_when_direct_site_resets(self):
+        def fake_urlopen(request, timeout=None):
+            url = getattr(request, "full_url", str(request))
+            if "thedaddy.li" in url:
+                raise ConnectionResetError(10054, "connection reset")
+            return FakeResponse(MIRROR.encode("utf-8"))
+
+        with tempfile.TemporaryDirectory() as directory:
+            cache_path = os.path.join(directory, "broadcasts.json")
+            with mock.patch.object(daddylive_schedule, "urlopen", fake_urlopen):
+                rows = daddylive_schedule.fetch_daddylive_broadcasts(
+                    cache_path=cache_path, timeout=3
+                )
+            with open(cache_path + ".daddylive-mirror.m3u8", encoding="utf-8") as handle:
+                cached_mirror = handle.read()
+
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["home_team"], "FC Barcelona")
+        self.assertIn("secret-provider-url", json.dumps(rows))
+        self.assertIn("secret-two", json.dumps(rows))
+        self.assertIn("secret-provider-url", cached_mirror)
+        self.assertIn("secret-two", cached_mirror)
+        self.assertNotIn("not-football", cached_mirror)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.60" provider-name="recursosformacion">
+<addon id="plugin.video.matchfinder" name="MatchFinder" version="0.10.67" provider-name="recursosformacion">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
@@ -14,6 +14,6 @@
     <reuselanguageinvoker>true</reuselanguageinvoker>
     <license>MIT</license>
     <source>https://github.com/recursosformacion/KD_test</source>
-    <news>0.10.60: retira los dos add-ons no instalados (Sparkle y Rising Tides) del inventario de candidatas.</news>
+    <news>0.10.67: caché de detalle de 3 minutos, emparejamiento de canales por país y marca, feeds genéricos de competición, priorización de fuentes que ya funcionaron y filtro de páginas web que daban 403.</news>
   </extension>
 </addon>

@@ -2,7 +2,7 @@
 import unittest
 from datetime import datetime, timezone
 
-from resources.lib.match_schedule import MATCH_SCHEDULE_CACHE_TTL_SECONDS, parse_espn_scoreboard, source_matches_event, matching_stream_candidates, matching_unverified_candidates, broadcast_matches_event, broadcast_stream_matches_event, team_name_matches_filter, candidates_without_event_match, matches_on_local_date, _mark_stale_live_matches_completed
+from resources.lib.match_schedule import MATCH_SCHEDULE_CACHE_TTL_SECONDS, parse_espn_scoreboard, source_matches_event, matching_stream_candidates, matching_unverified_candidates, broadcast_matches_event, broadcast_stream_matches_event, team_name_matches_filter, candidates_without_event_match, matches_on_local_date, _mark_stale_live_matches_completed, competition_matches_event, matching_competition_candidates
 
 
 
@@ -19,6 +19,32 @@ class MatchSourceMatchingTests(unittest.TestCase):
     def test_matches_source_that_names_both_opponents(self):
         candidate = {"title": "Barcelona vs PSG - live stream", "source_channel": "Football"}
         self.assertTrue(source_matches_event(candidate, self.match))
+
+    def test_generic_competition_feed_matches_only_its_league(self):
+        match = {
+            "league": "Spanish LALIGA",
+            "name": "Getafe vs Valencia",
+            "home_team": "Getafe",
+            "away_team": "Valencia",
+        }
+        laliga = {
+            "title": "Laliga",
+            "match_kind": "competition",
+            "url": "https://example.invalid/laliga.m3u8",
+            "source_channel": "ZeroStreams",
+        }
+        liga_mx = {
+            "title": "Liga MX Apertura Semifinals",
+            "match_kind": "competition",
+            "url": "https://example.invalid/ligamx.m3u8",
+            "source_channel": "ZeroStreams",
+        }
+        self.assertTrue(competition_matches_event(laliga, match))
+        self.assertFalse(competition_matches_event(liga_mx, match))
+        self.assertEqual(
+            [row["title"] for row in matching_competition_candidates(match, [laliga, liga_mx])],
+            ["Laliga"],
+        )
 
     def test_does_not_match_opponents_by_a_shared_word_only(self):
         match = {
@@ -49,6 +75,8 @@ class MatchSourceMatchingTests(unittest.TestCase):
             ("Bayer 04 Leverkusen", "Bayer Leverkusen"),
             ("Queens Park Rangers", "QPR"),
             ("Rayo Vallecano", "Rayo"),
+            ("St. Louis CITY SC", "St. Louis City"),
+            ("Columbus Crew", "The Crew"),
         ]
         for scoreboard_name, provider_name in cases:
             with self.subTest(scoreboard_name=scoreboard_name):

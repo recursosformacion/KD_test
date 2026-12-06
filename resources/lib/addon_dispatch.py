@@ -27,6 +27,11 @@ def dispatch(params):
         play_stream_candidate(params.get("url", ""), params.get("title", "Partido"), params.get("source", ""), use_easyproxy=params.get("easyproxy") == "1", legal_status=params.get("legal", "authorized"), url_kind=params.get("kind", "unknown"), referer=params.get("referer", ""), user_agent=params.get("ua", ""))
     elif action == "show_candidate_url":
         show_candidate_url(params.get("url", ""), params.get("title", "Fuente de vídeo"))
+    elif action == "quality_check":
+        show_stream_quality(
+            params.get("url", ""), params.get("title", "Fuente de vídeo"),
+            referer=params.get("ref", ""), user_agent=params.get("ua", ""),
+        )
     elif action == "open_external_candidate":
         open_external_candidate(params.get("url", ""), params.get("title", "Fuente externa"), legal_status=params.get("legal", "authorized"))
     elif action == "scheduled_info":
@@ -59,6 +64,8 @@ def dispatch(params):
         scan(refresh_tdt_radios=False)
     elif action == "source_diagnostics":
         show_source_diagnostics()
+    elif action == "daddylive_events":
+        show_daddylive_events()
     elif action == "schedule":
         show_match_schedule(
             team_only=params.get("team") == "1",
