@@ -57,6 +57,8 @@ def dispatch(params):
         admin_menu()
     elif action == "scan":
         scan(refresh_tdt_radios=False)
+    elif action == "source_diagnostics":
+        show_source_diagnostics()
     elif action == "schedule":
         show_match_schedule(
             team_only=params.get("team") == "1",
