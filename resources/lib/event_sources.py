@@ -23,7 +23,7 @@ _RECORD_FIELDS = {
         "stale",
     ),
 }
-CACHE_TTL_SECONDS = {"fixture": 180, "broadcast": 60}
+CACHE_TTL_SECONDS = {"fixture": 180, "broadcast": 180}
 MAX_PROVIDER_WORKERS = 4
 
 
