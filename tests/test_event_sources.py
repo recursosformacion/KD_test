@@ -26,6 +26,7 @@ class EventSourceRegistryTests(unittest.TestCase):
             "kickoff_utc": "2026-12-05T20:00:00Z",
             "channels": ["Channel One", " channel one ", "Channel Two"],
             "match_url": "https://example.invalid/event",
+            "rights_status": "blocked",
         }])
 
         fixtures = registry.collect("fixture", timeout=5)
@@ -45,6 +46,7 @@ class EventSourceRegistryTests(unittest.TestCase):
             ["Channel One", "Channel Two"],
         )
         self.assertNotIn("match_url", broadcasts.records[0])
+        self.assertNotIn("rights_status", broadcasts.records[0])
         self.assertEqual(broadcasts.records[0]["provider_id"], "broadcaster_feed")
 
     def test_provider_failure_does_not_block_other_providers(self):
