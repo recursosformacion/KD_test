@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Persistent per-provider circuit breaker for metadata-only HTTP sources."""
+"""Persistent provider and host circuit breakers for metadata sources."""
 import json
 import os
 import socket
@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 
 
 DEFAULT_COOLDOWNS = {
@@ -16,13 +17,7 @@ DEFAULT_COOLDOWNS = {
     "http_error": 10 * 60,
     "parse_error": 30 * 60,
 }
-_ERROR_LEVELS = {
-    "dns_error": "error",
-    "conn_reset": "error",
-    "timeout": "warning",
-    "http_error": "warning",
-    "parse_error": "warning",
-}
+_HOST_TRANSPORT_ERRORS = ("dns_error", "conn_reset", "timeout")
 
 
 def classify_source_error(exc):
@@ -52,8 +47,19 @@ def classify_source_error(exc):
     return "http_error" if isinstance(exc, OSError) else "parse_error"
 
 
+def _source_host(source_url):
+    try:
+        return (urlsplit(str(source_url or "")).hostname or "").casefold()
+    except ValueError:
+        return ""
+
+
 class SourceCircuitBreaker:
-    """Persist failure state and suppress requests until their cooldown expires."""
+    """Track provider health and shared transport health per host.
+
+    Legal/authorization status is deliberately outside this component. Empty
+    responses are valid technical responses and never open either circuit.
+    """
 
     def __init__(self, state_path=None, cooldowns=None, clock=None, logger=None):
         self.state_path = state_path
@@ -84,7 +90,9 @@ class SourceCircuitBreaker:
         try:
             if not os.path.isdir(directory):
                 os.makedirs(directory)
-            fd, temporary = tempfile.mkstemp(prefix="source-circuit-", suffix=".tmp", dir=directory)
+            fd, temporary = tempfile.mkstemp(
+                prefix="source-circuit-", suffix=".tmp", dir=directory
+            )
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as stream:
                     json.dump(self._states, stream, ensure_ascii=False, sort_keys=True)
@@ -109,24 +117,51 @@ class SourceCircuitBreaker:
             retry_at = 0
         return max(0, int(retry_at - now))
 
-    def run(self, source_id, fetcher, context=None, source_url=''):
-        """Return (value, diagnostic); fetcher receives the supplied context."""
+    def _record_failure(self, key, error_type, exc, failed_at, cooldown):
+        state = self._states.setdefault(key, {})
+        failures = int(state.get("consecutive_failures") or 0) + 1
+        state.update({
+            "status": error_type,
+            "last_failure": failed_at,
+            "consecutive_failures": failures,
+            "retry_at": failed_at + cooldown,
+            "cooldown_seconds": cooldown,
+            "error_type": type(exc).__name__,
+            "error_message": str(exc)[:500],
+        })
+        return state
+
+    def run(self, source_id, fetcher, context=None, source_url=""):
+        """Return (rows, diagnostic); fetcher receives the supplied context."""
         source_id = str(source_id or "").strip().casefold()
         if not source_id:
             raise ValueError("source_id no puede estar vacío")
         context = dict(context or {})
+        host = _source_host(source_url)
+        host_key = "host:" + host if host else ""
         now = self.clock()
+
         with self._lock:
-            state = self._states.get(source_id, {})
-            remaining = self._remaining(state, now)
+            provider_state = self._states.get(source_id, {})
+            remaining = self._remaining(provider_state, now)
             if remaining:
-                diagnostic = self._diagnostic(source_id, state, "cooldown", remaining)
-                return None, diagnostic
-            state["attempts"] = int(state.get("attempts") or 0) + 1
-            state["last_attempt"] = now
+                return None, self._diagnostic(
+                    source_id, provider_state, "cooldown", remaining,
+                    host=host, scope="provider",
+                )
+            if host_key:
+                host_state = self._states.get(host_key, {})
+                remaining = self._remaining(host_state, now)
+                if remaining:
+                    return None, self._diagnostic(
+                        source_id, host_state, "cooldown", remaining,
+                        host=host, scope="host",
+                    )
+            provider_state["attempts"] = int(provider_state.get("attempts") or 0) + 1
+            provider_state["last_attempt"] = now
             if source_url:
-                state["source_url"] = str(source_url)
-            self._states[source_id] = state
+                provider_state["source_url"] = str(source_url)
+            self._states[source_id] = provider_state
             self._save()
 
         try:
@@ -134,8 +169,8 @@ class SourceCircuitBreaker:
             rows = list(value or [])
             status = "ok" if rows else "empty"
             with self._lock:
-                state = self._states.setdefault(source_id, {})
-                state.update({
+                provider_state = self._states.setdefault(source_id, {})
+                provider_state.update({
                     "status": status,
                     "last_success": self.clock(),
                     "consecutive_failures": 0,
@@ -143,32 +178,55 @@ class SourceCircuitBreaker:
                     "error_type": "",
                     "error_message": "",
                 })
+                if host_key:
+                    host_state = self._states.setdefault(host_key, {})
+                    host_state.update({
+                        "status": "ok",
+                        "last_success": self.clock(),
+                        "consecutive_failures": 0,
+                        "retry_at": 0,
+                        "error_type": "",
+                        "error_message": "",
+                    })
                 self._save()
-                diagnostic = self._diagnostic(source_id, state, status, 0)
+                diagnostic = self._diagnostic(
+                    source_id, provider_state, status, 0, host=host
+                )
             return rows, diagnostic
         except Exception as exc:
             error_type = classify_source_error(exc)
             failed_at = self.clock()
             cooldown = max(1, int(self.cooldowns.get(error_type, 600)))
             with self._lock:
-                state = self._states.setdefault(source_id, {})
-                failures = int(state.get("consecutive_failures") or 0) + 1
-                state.update({
-                    "status": error_type,
-                    "last_failure": failed_at,
-                    "consecutive_failures": failures,
-                    "retry_at": failed_at + cooldown,
-                    "cooldown_seconds": cooldown,
-                    "error_type": type(exc).__name__,
-                    "error_message": str(exc)[:500],
-                })
+                provider_state = self._record_failure(
+                    source_id, error_type, exc, failed_at, cooldown
+                )
+                if host_key and error_type in _HOST_TRANSPORT_ERRORS:
+                    self._record_failure(
+                        host_key, error_type, exc, failed_at, cooldown
+                    )
+                elif host_key and error_type == "parse_error":
+                    # The host answered; a response-format problem is provider-specific.
+                    host_state = self._states.setdefault(host_key, {})
+                    host_state.update({
+                        "status": "ok",
+                        "last_success": failed_at,
+                        "consecutive_failures": 0,
+                        "retry_at": 0,
+                    })
                 self._save()
-                diagnostic = self._diagnostic(source_id, state, error_type, cooldown)
+                scope = "host" if host_key and error_type in _HOST_TRANSPORT_ERRORS else "provider"
+                diagnostic = self._diagnostic(
+                    source_id, provider_state, error_type, cooldown,
+                    host=host, scope=scope,
+                )
             return None, diagnostic
 
-    def _diagnostic(self, source_id, state, status, remaining):
+    def _diagnostic(self, source_id, state, status, remaining, host="", scope="provider"):
         return {
             "provider_id": source_id,
+            "source_host": host,
+            "cooldown_scope": scope,
             "source_url": state.get("source_url", ""),
             "status": status,
             "received": 0,
@@ -186,21 +244,25 @@ class SourceCircuitBreaker:
         }
 
     def snapshot(self):
-        """Return a stable diagnostic snapshot without performing network I/O."""
+        """Return provider and host health without performing network I/O."""
         now = self.clock()
         with self._lock:
             result = []
-            for source_id in sorted(self._states):
-                state = self._states[source_id]
+            for key in sorted(self._states):
+                state = self._states[key]
+                remaining = self._remaining(state, now)
                 result.append(self._diagnostic(
-                    source_id, state,
-                    "cooldown" if self._remaining(state, now) else state.get("status", "unknown"),
-                    self._remaining(state, now),
+                    key.split(":", 1)[-1] if key.startswith("host:") else key,
+                    state,
+                    "cooldown" if remaining else state.get("status", "unknown"),
+                    remaining,
+                    host=key[5:] if key.startswith("host:") else "",
+                    scope="host" if key.startswith("host:") else "provider",
                 ))
             return result
 
 
 def fetch_with_circuit_breaker(source_id, fetcher, context=None, breaker=None, source_url=""):
-    """Reusable provider wrapper; fetcher must return metadata records, not media."""
+    """Reusable metadata-provider wrapper; it never handles playback media."""
     manager = breaker or SourceCircuitBreaker()
     return manager.run(source_id, fetcher, context, source_url=source_url)
