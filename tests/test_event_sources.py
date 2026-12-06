@@ -111,7 +111,10 @@ class EventSourceRegistryTests(unittest.TestCase):
         broadcasts = registry.collect("broadcast", timeout=9)
 
         self.assertEqual([row["provider_id"] for row in fixtures.records], ["espn_fixtures"])
-        self.assertEqual([row["provider_id"] for row in broadcasts.records], ["tvevents_broadcasts"])
+        self.assertEqual(
+            {row["provider_id"] for row in broadcasts.records},
+            {"tvevents_broadcasts", "daddylive_schedule"},
+        )
         self.assertEqual(calls, [
             ("fixture", {"timeout": 7}),
             ("broadcast", {"timeout": 9}),
