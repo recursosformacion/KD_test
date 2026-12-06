@@ -85,6 +85,40 @@ class ScanControllerTests(unittest.TestCase):
         self.assertFalse(self.progress.created)
         self.assertEqual(self.messages[0][1], {"icon": "warning"})
 
+    def test_repository_factory_is_not_called_when_configuration_is_missing(self):
+        self.config["api_hash"] = ""
+        created = []
+
+        execute_scan_dialog(
+            self.config, lambda: created.append(True),
+            lambda *_args, **_kwargs: self.fail("must not scan"),
+            lambda: self.progress, self.notify, self.open_settings,
+            gui=None, warning_icon="warning", error_icon="error",
+            logger=self.logger, error_level="ERROR",
+            telegram_error_type=FakeTelegramError,
+        )
+        self.assertEqual(created, [])
+        self.assertFalse(self.progress.created)
+
+    def test_repository_factory_is_called_after_configuration_validation(self):
+        created = []
+        repository = object()
+
+        def factory():
+            created.append(True)
+            return repository
+
+        execute_scan_dialog(
+            self.config, factory,
+            lambda config, repo, **kwargs: {"national": ["one"]},
+            lambda: self.progress, self.notify, self.open_settings,
+            gui=None, warning_icon="warning", error_icon="error",
+            logger=self.logger, error_level="ERROR",
+            telegram_error_type=FakeTelegramError,
+        )
+        self.assertEqual(created, [True])
+        self.assertEqual(self.messages[0][0], "M3U lista: 1 TDT.")
+
     def test_scan_receives_progress_and_cancellation_callbacks(self):
         result = self.run({"national": ["one"]})
         _, _, kwargs = self.calls[0]
