@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<window type="dialog" id="12053">
+    <defaultcontrol>11</defaultcontrol>
+    <coordinates>
+        <system>1</system>
+        <origin x="0" y="0">0</origin>
+    </coordinates>
+    <controls>
+        <control type="image">
+            <description>Diagnostics background</description>
+            <posx>70</posx>
+            <posy>45</posy>
+            <width>1780</width>
+            <height>990</height>
+            <texture colordiffuse="E61B2024">white.png</texture>
+        </control>
+        <control type="image">
+            <description>Title background</description>
+            <posx>70</posx>
+            <posy>45</posy>
+            <width>1780</width>
+            <height>78</height>
+            <texture colordiffuse="FF167C99">white.png</texture>
+        </control>
+        <control type="label" id="10">
+            <description>Window title</description>
+            <posx>105</posx>
+            <posy>55</posy>
+            <width>1700</width>
+            <height>58</height>
+            <font>font18</font>
+            <textcolor>FFFFFFFF</textcolor>
+            <label>Diagnóstico de fuentes</label>
+            <aligny>center</aligny>
+        </control>
+        <control type="textbox" id="11">
+            <description>Technical diagnostics</description>
+            <posx>105</posx>
+            <posy>145</posy>
+            <width>1710</width>
+            <height>820</height>
+            <font>font13</font>
+            <textcolor>FFFFFFFF</textcolor>
+            <shadowcolor>90000000</shadowcolor>
+            <align>left</align>
+            <aligny>top</aligny>
+            <scroll>true</scroll>
+            <autoscroll>false</autoscroll>
+        </control>
+        <control type="button" id="2">
+            <description>Close</description>
+            <posx>1550</posx>
+            <posy>970</posy>
+            <width>250</width>
+            <height>48</height>
+            <label>Cerrar</label>
+            <font>font14</font>
+        </control>
+    </controls>
+</window>
