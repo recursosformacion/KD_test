@@ -8,7 +8,7 @@ import copy
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
-from threading import RLock
+from threading import Event, RLock
 
 
 _RECORD_FIELDS = {
@@ -47,6 +47,7 @@ class EventSourceRegistry:
         self._providers = {}
         self._cache = {}
         self._cache_lock = RLock()
+        self._inflight = {}
 
     def register(self, source_id, record_type, fetcher, enabled=True):
         source_id = str(source_id or "").strip().casefold()
@@ -110,6 +111,23 @@ class EventSourceRegistry:
                 diagnostic = dict(cached["diagnostic"])
                 diagnostic.update(status="cached", elapsed_ms=0)
                 return records, diagnostic
+            pending = self._inflight.get(cache_key)
+            if pending is None:
+                pending = Event()
+                self._inflight[cache_key] = pending
+                is_owner = True
+            else:
+                is_owner = False
+
+        if not is_owner:
+            pending.wait()
+            with self._cache_lock:
+                cached = self._cache.get(cache_key)
+                if cached and time.monotonic() - cached["timestamp"] < ttl:
+                    records = copy.deepcopy(cached["records"])
+                    diagnostic = dict(cached["diagnostic"])
+                    diagnostic.update(status="cached", elapsed_ms=0)
+                    return records, diagnostic
 
         started = time.monotonic()
         try:
@@ -143,6 +161,10 @@ class EventSourceRegistry:
                 "elapsed_ms": int((time.monotonic() - started) * 1000),
                 "error": str(exc)[:500],
             }
+        finally:
+            with self._cache_lock:
+                self._inflight.pop(cache_key, None)
+                pending.set()
 
     def collect(self, record_type, **context):
         if record_type not in _RECORD_FIELDS:
@@ -192,7 +214,7 @@ def create_event_source_registry(fixture_fetcher=None, broadcast_fetcher=None):
         fixture_fetcher = fetch_upcoming_matches
     if broadcast_fetcher is None:
         from resources.lib.broadcast_schedule import fetch_spanish_broadcasts
-        broadcast_fetcher = broadcast_fetcher = fetch_spanish_broadcasts
+        broadcast_fetcher = fetch_spanish_broadcasts
 
     registry = EventSourceRegistry()
     registry.register("espn_fixtures", "fixture", fixture_fetcher)
