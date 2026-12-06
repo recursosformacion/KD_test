@@ -84,3 +84,48 @@ def manage_channel_dialog(
         notify("Catálogo actualizado.")
     except Exception as exc:
         notify_error("No se pudo actualizar: {}".format(exc))
+
+
+def pick_channel_for_management(title, channels, dialog, notify, manage_channel):
+    """Show at most 150 channels and dispatch the selected row."""
+    if not channels:
+        notify("No hay canales en este grupo.")
+        return
+    from resources.lib.channel_admin_service import channel_management_label
+
+    labels = [channel_management_label(channel) for channel in channels[:150]]
+    chosen = dialog.select(title, labels)
+    if 0 <= chosen < min(len(channels), 150):
+        manage_channel(channels[chosen])
+
+
+def manage_channels_menu(repo, dialog, notify, manage_channel, add_channel, discover):
+    """Render the channel-group menu and dispatch the chosen management action."""
+    from resources.lib.channel_admin_service import group_channels_for_management
+
+    groups = group_channels_for_management(repo.list_channels())
+    options = [
+        "Canales de Fútbol / Telegram ({})".format(len(groups["football_telegram"])),
+        "Canales de TDT ({})".format(len(groups["tdt"])),
+        "Emisoras de Radio ({})".format(len(groups["radio"])),
+        "Otras cadenas ({})".format(len(groups["other"])),
+        "Añadir canal de Telegram directamente a activos",
+        "Añadir candidato de Telegram a pendientes",
+        "Buscar canales en Telegram por palabras clave",
+    ]
+    selected = dialog.select("Gestión de canales — ¿qué quieres gestionar?", options)
+    routes = [
+        ("Canales de Fútbol / Telegram", groups["football_telegram"]),
+        ("Canales de TDT", groups["tdt"]),
+        ("Emisoras de Radio", groups["radio"]),
+        ("Otras cadenas", groups["other"]),
+    ]
+    if 0 <= selected < len(routes):
+        title, channels = routes[selected]
+        pick_channel_for_management(title, channels, dialog, notify, manage_channel)
+    elif selected == 4:
+        add_channel(False)
+    elif selected == 5:
+        add_channel(True)
+    elif selected == 6:
+        discover()
