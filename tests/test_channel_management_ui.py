@@ -4,17 +4,23 @@ import unittest
 from resources.lib.channel_management_ui import (
     change_category_dialog,
     manage_channel_dialog,
+    manage_channels_menu,
+    pick_channel_for_management,
     toggle_favorite,
 )
 
 
 class FakeRepository:
-    def __init__(self, channel=None):
+    def __init__(self, channel=None, channels=None):
         self.channel = channel
+        self.channels = list(channels or [])
         self.favorite_calls = []
         self.category_calls = []
         self.status_calls = []
         self.removed = []
+
+    def list_channels(self):
+        return self.channels
 
     def get_channel(self, identifier):
         return self.channel if self.channel and self.channel.get("identifier") == identifier else None
@@ -36,14 +42,17 @@ class FakeRepository:
 
 
 class FakeDialog:
-    def __init__(self, selected=0, confirmed=True):
+    def __init__(self, selected=0, confirmed=True, selections=None):
         self.selected = selected
         self.confirmed = confirmed
         self.selections = []
         self.confirmations = []
+        self.queued_selections = list(selections or [])
 
     def select(self, heading, options):
         self.selections.append((heading, options))
+        if self.queued_selections:
+            return self.queued_selections.pop(0)
         return self.selected
 
     def yesno(self, heading, message):
@@ -173,6 +182,69 @@ class ChannelManagementUiTests(unittest.TestCase):
             lambda *_: None, lambda *_: None,
         )
         self.assertEqual(self.errors, ["No se pudo actualizar: db unavailable"])
+
+    def test_picker_dispatches_selected_channel(self):
+        channels = [{"identifier": "one"}, {"identifier": "two"}]
+        dialog = FakeDialog(selected=1)
+        managed = []
+        pick_channel_for_management("TDT", channels, dialog, self.notify, managed.append)
+        self.assertEqual(managed, [channels[1]])
+
+    def test_picker_empty_group_notifies(self):
+        pick_channel_for_management("TDT", [], FakeDialog(), self.notify, lambda *_: None)
+        self.assertEqual(self.messages, ["No hay canales en este grupo."])
+
+    def test_picker_ignores_out_of_range_selection(self):
+        managed = []
+        pick_channel_for_management(
+            "TDT", [{"identifier": "one"}], FakeDialog(selected=2),
+            self.notify, managed.append,
+        )
+        self.assertEqual(managed, [])
+
+    def test_management_menu_routes_add_and_discovery_actions(self):
+        repo = FakeRepository()
+        dialog = FakeDialog(selected=4)
+        added = []
+        discovered = []
+        manage_channels_menu(
+            repo, dialog, self.notify, lambda *_: None,
+            added.append, lambda: discovered.append(True),
+        )
+        self.assertEqual(added, [False])
+
+        dialog = FakeDialog(selected=5)
+        manage_channels_menu(
+            repo, dialog, self.notify, lambda *_: None,
+            added.append, lambda: discovered.append(True),
+        )
+        self.assertEqual(added, [False, True])
+
+        dialog = FakeDialog(selected=6)
+        manage_channels_menu(
+            repo, dialog, self.notify, lambda *_: None,
+            added.append, lambda: discovered.append(True),
+        )
+        self.assertEqual(discovered, [True])
+
+    def test_management_menu_routes_group_to_picker(self):
+        channel = {"identifier": "tdt1", "category": "TDT", "source_type": "iptv"}
+        repo = FakeRepository(channels=[channel])
+        dialog = FakeDialog(selections=[1, 0])
+        managed = []
+        manage_channels_menu(
+            repo, dialog, self.notify, managed.append,
+            lambda *_: None, lambda: None,
+        )
+        self.assertEqual(managed, [channel])
+
+    def test_management_menu_cancel_does_nothing(self):
+        repo = FakeRepository()
+        manage_channels_menu(
+            repo, FakeDialog(selected=-1), self.notify,
+            lambda *_: None, lambda *_: None, lambda: None,
+        )
+        self.assertEqual(self.messages, [])
 
 
 if __name__ == "__main__":
