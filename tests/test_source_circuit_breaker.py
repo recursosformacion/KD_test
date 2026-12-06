@@ -1,9 +1,9 @@
 import json
 import os
+import socket
 import tempfile
 import unittest
 from urllib.error import HTTPError
-import socket
 
 from resources.lib.source_circuit_breaker import (
     SourceCircuitBreaker,
@@ -95,10 +95,45 @@ class SourceCircuitBreakerTests(unittest.TestCase):
             lambda **kwargs: (_ for _ in ()).throw(TimeoutError("timeout")),
         )
         self.now[0] += 10
-        row = self.breaker.snapshot()[0]
+        row = next(item for item in self.breaker.snapshot()
+                   if item["provider_id"] == "slow_feed")
         self.assertEqual(row["status"], "cooldown")
         self.assertEqual(row["cooldown_remaining"], 20)
         self.assertEqual(row["consecutive_failures"], 1)
+
+    def test_transport_failure_opens_shared_host_circuit(self):
+        calls = []
+
+        def broken(**kwargs):
+            raise socket.gaierror(11001, "DNS unavailable")
+
+        self.breaker.run(
+            "provider_one", broken, source_url="https://shared.example/api/one"
+        )
+        value, diagnostic = self.breaker.run(
+            "provider_two",
+            lambda **kwargs: calls.append(True) or [{"id": "unexpected"}],
+            source_url="https://shared.example/api/two",
+        )
+        self.assertIsNone(value)
+        self.assertEqual(diagnostic["status"], "cooldown")
+        self.assertEqual(diagnostic["cooldown_scope"], "host")
+        self.assertEqual(diagnostic["source_host"], "shared.example")
+        self.assertEqual(calls, [])
+
+    def test_parse_error_is_provider_specific_not_host_outage(self):
+        self.breaker.run(
+            "bad_parser",
+            lambda **kwargs: (_ for _ in ()).throw(ValueError("invalid payload")),
+            source_url="https://shared.example/api/one",
+        )
+        value, diagnostic = self.breaker.run(
+            "healthy_parser",
+            lambda **kwargs: [{"id": "ok"}],
+            source_url="https://shared.example/api/two",
+        )
+        self.assertEqual(value, [{"id": "ok"}])
+        self.assertEqual(diagnostic["status"], "ok")
 
 
 if __name__ == "__main__":
