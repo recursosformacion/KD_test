@@ -108,7 +108,7 @@ def _export_scan_results(
             1 for entry in accepted if entry.get("group") == "FUTBOL"
         )
         log("Fútbol: {} emisiones reproducibles conservadas en el catálogo; {} enlaces de Fútbol comprobados en esta pasada; {} candidatas no reproducibles.".format(
-            len(saved_futbol) + len(legacy_futbol),
+            len(futbol_entries),
             futbol_checked_this_scan,
             len(all_futbol_candidates) - len(saved_futbol)))
         other_telegram_entries = [e for e in accepted if e.get("group") != "FUTBOL"]
