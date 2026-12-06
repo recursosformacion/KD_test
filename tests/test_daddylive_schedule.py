@@ -27,6 +27,22 @@ class DaddyLiveScheduleTests(unittest.TestCase):
         self.assertNotIn("url", rows[0])
         self.assertNotIn("match_url", rows[0])
 
+
+    def test_uses_each_day_header_for_its_own_fixtures(self):
+        html = """
+        <h2>Saturday 05th Dec 2026 - Schedule Time UK GMT</h2>
+        <div>12:30 ⚽ League : Home A vs Away A</div>
+        <a href="/channel">Channel A</a>
+        <h2>Sunday 06th Dec 2026 - Schedule Time UK GMT</h2>
+        <div>14:00 ⚽ League : Home B vs Away B</div>
+        <a href="/channel2">Channel B</a>
+        """
+        rows = parse_daddylive_schedule(html)
+        self.assertEqual(
+            [row["kickoff_utc"] for row in rows],
+            ["2026-12-05T12:30:00Z", "2026-12-06T14:00:00Z"],
+        )
+
     def test_ignores_page_without_recognizable_schedule_date(self):
         rows = parse_daddylive_schedule(
             "<div>12:30 ⚽ League : Home vs Away</div>"
