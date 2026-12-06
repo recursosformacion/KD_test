@@ -12,7 +12,7 @@ def build_scan_summary(summary):
         ("OTRAS", summary.get("otras") or []),
     ]
     parts = [
-        "{} {}".format(len(rows), label)
+        "{} en {}".format(len(rows), {"TDT": "TDT", "RADIOS": "RADIOS", "FUTBOL": "FÚTBOL", "OTRAS": "OTRAS"}[label])
         for label, rows in groups
         if rows
     ]
