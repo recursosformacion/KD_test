@@ -30,6 +30,26 @@ def render_football_menu(add_item, action_url, end_directory, club):
     add_item("Partidos de hoy de {}".format(club), action_url("schedule", team="1", today="1"), is_folder=True)
     add_item("Próximos partidos de {}".format(club), action_url("schedule", team="1"), is_folder=True)
     add_item("Toda la agenda del mes", action_url("schedule"), is_folder=True)
+    add_item(
+        "Guía de emisiones oficiales · AllSportDB Live",
+        action_url(
+            "open_external_candidate",
+            url="https://live.allsportdb.com/",
+            title="AllSportDB Live · Emisiones oficiales",
+            legal="authorized",
+        ),
+        is_folder=False,
+    )
+    add_item(
+        "Guía de TV por país · Live Soccer TV",
+        action_url(
+            "open_external_candidate",
+            url="https://www.livesoccertv.com/",
+            title="Live Soccer TV · Guía de televisión",
+            legal="authorized",
+        ),
+        is_folder=False,
+    )
     end_directory()
 
 

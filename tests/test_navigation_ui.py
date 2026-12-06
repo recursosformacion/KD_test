@@ -51,6 +51,8 @@ class NavigationUiTests(unittest.TestCase):
         labels = [item[0] for item in self.items]
         self.assertIn("Partidos de hoy de Girona FC", labels)
         self.assertIn("Próximos partidos de Girona FC", labels)
+        self.assertIn("Guía de emisiones oficiales · AllSportDB Live", labels)
+        self.assertIn("Guía de TV por país · Live Soccer TV", labels)
         self.assertEqual(self.end_count, 1)
 
     def test_football_menu_has_default_club(self):
