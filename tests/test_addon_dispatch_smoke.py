@@ -126,6 +126,29 @@ class AddonDispatchSmokeTests(unittest.TestCase):
                                 broken.append("{}:{} -> {}.{}".format(path, node.lineno, node.module, alias.name))
         self.assertEqual(broken, [])
 
+    def test_source_diagnostics_dialog_passes_xml_args_to_new(self):
+        captured = {}
+
+        class _FakeWindowXMLDialog:
+            def __new__(cls, xml_filename, script_path, default_skin="Default", default_res="720p", **kwargs):
+                captured["new_args"] = (xml_filename, script_path, default_skin, default_res)
+                return super().__new__(cls)
+
+            def doModal(self):
+                captured["modal"] = True
+
+        fake_xbmcgui = types.ModuleType("xbmcgui")
+        fake_xbmcgui.WindowXMLDialog = _FakeWindowXMLDialog
+        with patch.dict(sys.modules, {"xbmcgui": fake_xbmcgui}):
+            sys.modules.pop("resources.lib.source_diagnostics_dialog", None)
+            mod = importlib.import_module("resources.lib.source_diagnostics_dialog")
+            mod.show_source_diagnostics("/path/to/addon", "Titulo", "Cuerpo")
+        self.assertEqual(
+            captured["new_args"],
+            ("SourceDiagnostics.xml", "/path/to/addon", "Default", "1080i"),
+        )
+        self.assertTrue(captured.get("modal"))
+
 
 if __name__ == "__main__":
     unittest.main()
