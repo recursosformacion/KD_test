@@ -1076,10 +1076,10 @@ def scan(channels_override=None, refresh_tdt_radios=False):
     from resources.lib.scan_controller import execute_scan_dialog
 
     config = load_config(ADDON)
-    repo = ChannelRepository(config["channel_db_path"])
+    repo_factory = lambda: ChannelRepository(config["channel_db_path"])
     return execute_scan_dialog(
         config,
-        repo,
+        repo_factory,
         run_scan,
         xbmcgui.DialogProgress,
         notify,
