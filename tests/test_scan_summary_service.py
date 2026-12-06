@@ -65,7 +65,7 @@ class ScanSummaryServiceTests(unittest.TestCase):
             "sources_scanned": 0,
             "links_found": 0,
         })
-        self.assertEqual(message, "1 canales TV.")
+        self.assertEqual(message, "1 canal TV.")
         self.assertEqual(level, "info")
 
 
