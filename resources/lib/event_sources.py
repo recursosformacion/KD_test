@@ -53,7 +53,7 @@ class EventSourceRegistry:
         self._cache_lock = RLock()
         self._inflight = {}
 
-    def register(self, source_id, record_type, fetcher, enabled=True):
+    def register(self, source_id, record_type, fetcher, enabled=True, source_url=''):
         source_id = str(source_id or "").strip().casefold()
         if not source_id:
             raise ValueError("El identificador de la fuente no puede estar vacío.")
@@ -67,6 +67,7 @@ class EventSourceRegistry:
             "record_type": record_type,
             "fetcher": fetcher,
             "enabled": bool(enabled),
+            "source_url": str(source_url or ""),
         }
 
     @staticmethod
@@ -136,7 +137,8 @@ class EventSourceRegistry:
         started = time.monotonic()
         try:
             rows, diagnostic = self.circuit_breaker.run(
-                source_id, provider["fetcher"], context
+                source_id, provider["fetcher"], context,
+                source_url=provider.get("source_url", ""),
             )
             if diagnostic["status"] in ("cooldown", "dns_error", "conn_reset",
                                          "timeout", "http_error", "parse_error"):
@@ -243,13 +245,20 @@ def create_event_source_registry(
 
     state_path = os.path.join(cache_dir, "source_circuit_breaker.json") if cache_dir else None
     registry = EventSourceRegistry(SourceCircuitBreaker(state_path=state_path))
-    registry.register("espn_fixtures", "fixture", fixture_fetcher)
-    registry.register("tvevents_broadcasts", "broadcast", broadcast_fetcher)
+    registry.register(
+        "espn_fixtures", "fixture", fixture_fetcher,
+        source_url="https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard",
+    )
+    registry.register(
+        "tvevents_broadcasts", "broadcast", broadcast_fetcher,
+        source_url="https://tvevents.org/api/v1/matches?sport=soccer&limit=250",
+    )
     if independent_broadcast_fetcher is None:
         from resources.lib.daddylive_schedule import fetch_daddylive_broadcasts
         independent_broadcast_fetcher = fetch_daddylive_broadcasts
     registry.register(
-        "daddylive_schedule", "broadcast", independent_broadcast_fetcher
+        "daddylive_schedule", "broadcast", independent_broadcast_fetcher,
+        source_url="https://thedaddy.li/",
     )
     return registry
 
@@ -257,14 +266,23 @@ def create_event_source_registry(
 def log_source_diagnostics(collection, logger, info_level=None, warning_level=None):
     """Write one concise log entry per provider in a SourceCollection."""
     for diagnostic in collection.diagnostics:
-        message = "Fuente {}: estado={}, recibidos={}, aceptados={}, {} ms{}".format(
+        message = "Fuente {}: estado={}, recibidos={}, aceptados={}, {} ms".format(
             diagnostic["provider_id"],
             diagnostic["status"],
             diagnostic["received"],
             diagnostic["accepted"],
             diagnostic["elapsed_ms"],
-            " · " + diagnostic["error"] if diagnostic["error"] else "",
         )
+        if diagnostic.get("source_url"):
+            message += " · URL: {}".format(diagnostic["source_url"])
+        if diagnostic.get("error_type"):
+            message += " · excepción: {}".format(diagnostic["error_type"])
+        if diagnostic.get("last_failure"):
+            message += " · fallo: {}".format(
+                time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(diagnostic["last_failure"]))
+            )
+        if diagnostic.get("error"):
+            message += " · " + diagnostic["error"]
         status = diagnostic["status"]
         try:
             import xbmc
