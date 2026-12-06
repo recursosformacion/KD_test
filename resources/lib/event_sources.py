@@ -22,7 +22,7 @@ _RECORD_FIELDS = {
     "broadcast": (
         "id", "league", "home_team", "away_team", "kickoff_utc",
         "kickoff_local", "sort_key", "state", "channels", "source",
-        "stale", "provider_status", "rights_status", "observed_at",
+        "stale", "provider_status", "observed_at",
     ),
 }
 CACHE_TTL_SECONDS = {"fixture": 180, "broadcast": 180}
