@@ -34,13 +34,22 @@ def load_broadcast_schedule(
         team_filter="",
         include_all_channels=True,
     )
-    broadcasts = collection.records
+    all_broadcasts = collection.records
+    broadcasts = all_broadcasts
+    if team_filter:
+        broadcasts = [
+            row for row in all_broadcasts
+            if (
+                _team_filter_matches(row.get("home_team") or "", team_filter)
+                or _team_filter_matches(row.get("away_team") or "", team_filter)
+            )
+        ]
     if logger is not None:
         log_source_diagnostics(collection, logger, info_level, warning_level)
 
     scheduled_cache = os.path.join(cache_dir, "scheduled_broadcasts.json")
     scheduled = retain_future_broadcasts(
-        broadcasts,
+        all_broadcasts,
         cache_path=scheduled_cache,
     )
     return broadcasts, scheduled

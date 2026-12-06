@@ -32,10 +32,22 @@ def load_fixture_schedule(
         cache_dir=cache_dir,
     )
     matches = collection.records
+    if team_filter and not match_id:
+        matches = [
+            match for match in matches
+            if (
+                team_name_matches_filter(match.get("home_team") or "", team_filter)
+                or team_name_matches_filter(match.get("away_team") or "", team_filter)
+                or any(
+                    team_name_matches_filter(team, team_filter)
+                    for team in match.get("teams") or []
+                )
+            )
+        ]
     if logger is not None:
         log_source_diagnostics(collection, logger, info_level, warning_level)
 
-    if team_only:
+    if team_only and not match_id:
         matches = [
             match for match in matches
             if any(
