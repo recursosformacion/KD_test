@@ -124,22 +124,28 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
 
 
 def show_source_diagnostics():
-    """Display persisted metadata-provider health without making network calls."""
+    """Display technical provider/host health and neutral candidate inventory."""
     import os
     from datetime import datetime
     from resources.lib.event_sources import create_event_source_registry
+    from resources.lib.source_inventory import list_candidate_sources
 
     config = load_config(ADDON)
     cache_dir = os.path.dirname(config["channel_db_path"])
     registry = create_event_source_registry(cache_dir=cache_dir)
     rows = registry.circuit_breaker.snapshot()
+    lines = []
     if not rows:
-        message = "Todavía no hay diagnósticos guardados. Abre la agenda para consultar las fuentes."
+        lines.append(
+            "Todavía no hay diagnósticos técnicos guardados. "
+            "Abre la agenda para consultar las fuentes."
+        )
     else:
-        lines = [
-            "FUENTE | ESTADO | FALLOS | ÚLTIMO INTENTO | ÚLTIMO ÉXITO | REINTENTO",
-            "-" * 88,
-        ]
+        lines.extend([
+            "SALUD TÉCNICA | PROVEEDORES Y DOMINIOS",
+            "TIPO | IDENTIFICADOR | ESTADO | FALLOS | ÚLTIMO INTENTO | REINTENTO",
+            "-" * 96,
+        ])
         for row in rows:
             def stamp(value):
                 try:
@@ -148,15 +154,29 @@ def show_source_diagnostics():
                     return "—"
             remaining = int(row.get("cooldown_remaining") or 0)
             retry = "{} min".format(max(1, (remaining + 59) // 60)) if remaining else "ahora"
+            scope = row.get("cooldown_scope") or "provider"
+            kind = "DOMINIO" if scope == "host" else "PROVEEDOR"
             lines.append("{} | {} | {} | {} | {} | {}".format(
-                row["provider_id"], row["status"], row["consecutive_failures"],
-                stamp(row.get("last_attempt")), stamp(row.get("last_success")), retry,
+                kind, row["provider_id"], row["status"],
+                row["consecutive_failures"], stamp(row.get("last_attempt")), retry,
             ))
             if row.get("source_url"):
-                lines.append("  URL: {}".format(row["source_url"]))
+                lines.append("  Referencia: {}".format(row["source_url"]))
             if row.get("error_type"):
                 lines.append("  Excepción: {}".format(row["error_type"]))
             if row.get("error"):
                 lines.append("  Error: {}".format(row["error"][:180]))
-        message = "\n".join(lines)
-    xbmcgui.Dialog().textviewer("Diagnóstico de fuentes", message)
+
+    lines.extend(["", "INVENTARIO DE CANDIDATAS (PENDIENTES DE EVALUACIÓN TÉCNICA)"])
+    for candidate in list_candidate_sources():
+        lines.append("{} | tipo={} | disponibilidad={} | prioridad={} | calidad={}".format(
+            candidate["name"], candidate["entity_type"],
+            candidate["availability_status"], candidate["priority"],
+            candidate["metadata_quality"],
+        ))
+    lines.append("")
+    lines.append(
+        "Este módulo registra disponibilidad y calidad técnica. "
+        "No realiza clasificación ni filtrado de autorización."
+    )
+    xbmcgui.Dialog().textviewer("Diagnóstico e inventario de fuentes", "\n".join(lines))
