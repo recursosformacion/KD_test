@@ -181,6 +181,7 @@ class _QRInviteDialog(xbmcgui.WindowDialog):
 
 
 show_match_schedule = _delegate(_match_schedule_controller, "show_match_schedule")
+show_source_diagnostics = _delegate(_match_schedule_controller, "show_source_diagnostics")
 def run():
     global ADDON, HANDLE
     ADDON = xbmcaddon.Addon()
