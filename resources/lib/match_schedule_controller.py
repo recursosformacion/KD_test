@@ -23,7 +23,9 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
     )
     progress.create("MatchFinder", initial_message)
     try:
-        source_registry = create_event_source_registry()
+        source_registry = create_event_source_registry(
+            cache_dir=os.path.dirname(config["channel_db_path"])
+        )
         matches, selected_match = load_fixture_schedule(
             source_registry,
             team_filter=team_filter,
@@ -73,3 +75,43 @@ def show_match_schedule(team_only=False, match_id="", unmatched_only=False, toda
     render_match_detail(
         matches, selected_match, match_id, team_only, today_only, unmatched_only, data
     )
+
+
+
+def show_source_diagnostics():
+    """Display persisted metadata-provider health without making network calls."""
+    import os
+    from datetime import datetime
+    from resources.lib.event_sources import create_event_source_registry
+
+    config = load_config(ADDON)
+    cache_dir = os.path.dirname(config["channel_db_path"])
+    registry = create_event_source_registry(cache_dir=cache_dir)
+    rows = registry.circuit_breaker.snapshot()
+    if not rows:
+        message = "Todavía no hay diagnósticos guardados. Abre la agenda para consultar las fuentes."
+    else:
+        lines = [
+            "FUENTE | ESTADO | FALLOS | ÚLTIMO INTENTO | ÚLTIMO ÉXITO | REINTENTO",
+            "-" * 88,
+        ]
+        for row in rows:
+            def stamp(value):
+                try:
+                    return datetime.fromtimestamp(float(value)).strftime("%d/%m %H:%M")
+                except (TypeError, ValueError, OSError, OverflowError):
+                    return "—"
+            remaining = int(row.get("cooldown_remaining") or 0)
+            retry = "{} min".format(max(1, (remaining + 59) // 60)) if remaining else "ahora"
+            lines.append("{} | {} | {} | {} | {} | {}".format(
+                row["provider_id"],
+                row["status"],
+                row["consecutive_failures"],
+                stamp(row.get("last_attempt")),
+                stamp(row.get("last_success")),
+                retry,
+            ))
+            if row.get("error"):
+                lines.append("  Error: {}".format(row["error"][:180]))
+        message = "\\n".join(lines)
+    xbmcgui.Dialog().textviewer("Diagnóstico de fuentes", message)
