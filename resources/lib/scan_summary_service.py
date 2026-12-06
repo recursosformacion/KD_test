@@ -10,11 +10,11 @@ def build_scan_summary(summary):
     radios = summary.get("radios") or []
     otras = summary.get("otras") or []
     if national:
-        parts.append("{} canales TV".format(len(national)))
+        parts.append("{} {}".format(len(national), "canal TV" if len(national) == 1 else "canales TV"))
     if radios:
-        parts.append("{} emisoras de radio".format(len(radios)))
+        parts.append("{} {}".format(len(radios), "emisora de radio" if len(radios) == 1 else "emisoras de radio"))
     if otras:
-        parts.append("{} canales adicionales".format(len(otras)))
+        parts.append("{} {}".format(len(otras), "canal adicional" if len(otras) == 1 else "canales adicionales"))
 
     football_rows = summary.get("futbol") or []
     football_count = int(summary.get("futbol_unplayable_count") or 0)
