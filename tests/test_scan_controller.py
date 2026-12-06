@@ -117,7 +117,7 @@ class ScanControllerTests(unittest.TestCase):
             telegram_error_type=FakeTelegramError,
         )
         self.assertEqual(created, [True])
-        self.assertEqual(self.messages[0][0], "M3U lista: 1 TDT.")
+        self.assertEqual(self.messages[0][0], "M3U lista: 1 en TDT.")
 
     def test_scan_receives_progress_and_cancellation_callbacks(self):
         result = self.run_scan({"national": ["one"]})
@@ -131,7 +131,7 @@ class ScanControllerTests(unittest.TestCase):
         self.assertFalse(kwargs["is_canceled"]())
         self.assertEqual(result, {"national": ["one"]})
         self.assertTrue(self.progress.closed)
-        self.assertEqual(self.messages[0][0], "M3U lista: 1 TDT.")
+        self.assertEqual(self.messages[0][0], "M3U lista: 1 en TDT.")
 
     def test_refresh_uses_tdt_heading_and_flag(self):
         self.run_scan({"national": ["one"]}, refresh=True)
